@@ -1275,7 +1275,9 @@ set cgGateDecel     to 24.
 set cgTgoMin        to 2.
 set cgLead          to 0.6.
 set cgTauVz         to 1.2.
-set cgTauVh         to 2.5.
+set cgTauVh         to 3.
+set cgTauVhEnd      to 1.5.
+set cgTauVhRamp     to 3.
 set cgDLin          to 1.5*Scale.
 set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
@@ -1288,7 +1290,7 @@ set cgHLead         to 1.5.
 set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
 else set cgVGateDes to 69 * (Scale*0.8 - 0.28).
-set cgDistGainH     to 0.2.
+set cgDistGainH     to 0.05.
 set cgActive        to false.
 set cgTgo           to 0.
 set cgPhase         to "A".
@@ -1407,6 +1409,7 @@ function CatchGuidanceInit {
     set cgLastThrAcc to cgToSurf(facing:forevector * throttle * aMax).
     set cgLastAtot   to v(0,0,0).
     set CatchThrot   to cgThrFloorA.
+    set cgBStart to 0.
     set CatchSteer   to lookDirUp(-velocity:surface, RollVector).
     set cgH    to vxcl(up:vector, TheTowerHeadingVector):normalized.
     set cgVin  to 24*Scale^0.5.       
@@ -2459,16 +2462,19 @@ function Boostback {
                     if vessel("Booster"):partsnamed(HSRpartname):length > 0 set vessel("Booster"):name to "Booster HSR".
                 }
                 if kuniverse:activevessel:partsnamed(HSRpartname):length = 0 set kuniverse:activevessel:name to "Booster".
+                set ShortBurst to time:seconds.
+                rcs on.
+                when ShortBurst + 1.4 < time:seconds then rcs off.
             }
         }
         else if defined HSR {
             set LFBoosterFuelCutOff to LFBoosterFuelCutOff*1.03.
         }
-                set ShortBurst to time:seconds.
-                rcs on.
-                when ShortBurst + 1.4 < time:seconds then rcs off.
 
-        if not HSRJet set turnTime to turnTime - 10.
+        if not HSRJet {
+            set turnTime to turnTime - 10.
+            bCH4Tank:getmodule("ModuleRCSFX"):SetField("thrust limiter", 42).
+        }
         set CurrentVec to ship:facing:forevector.
         set LeftVector to -vCrs(up:vector,facing:forevector).
 
@@ -2541,7 +2547,6 @@ function Boostback {
             wait 0.067.
         }
         set SteeringManager:yawtorquefactor to 0.6.
-        bCH4Tank:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
         set SteeringManager:maxstoppingtime to 2.
         if RSS 
             set SteeringManager:maxstoppingtime to 3.2.
@@ -2773,9 +2778,6 @@ function Boostback {
     set SteeringManager:yawtorquefactor to 0.8.
     set steeringManager:rolltorquefactor to 0.8.
 
-    bCH4Tank:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
-    FWD:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
-    if BoosterType:contains("Block3") or ship:partsnamed("FNB.BL1.BOOSTERLOX"):length > 0 bCMNDome:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
     
     lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-BoosterGlideFactor*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
     
@@ -2801,6 +2803,10 @@ function Boostback {
     set steeringManager:pitchpid:kd to 0.16*Scale.
     set steeringManager:yawpid:kd to 0.18*Scale.
     set maxRoll to 6.
+    
+    bCH4Tank:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
+    FWD:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
+    if BoosterType:contains("Block3") or ship:partsnamed("FNB.BL1.BOOSTERLOX"):length > 0 bCMNDome:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
 
 
     lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-BoosterGlideFactor*0.8*Scale*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
@@ -2810,7 +2816,7 @@ function Boostback {
         when LngError > -50*Scale then {
             if not LandingBurnStarted lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-(0.8*Scale^0.6)*BoosterGlideFactor*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
             when LngError > 12*Scale then {
-                if not LandingBurnStarted lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-0.7*BoosterGlideFactor*Scale*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
+                if not LandingBurnStarted lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-0.8*BoosterGlideFactor*Scale*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
             }
         }
     }
@@ -3751,6 +3757,8 @@ function CatchGuidance {
 
         set cgTgo to 2*max(dz, 0)/max(S, 0.5).
         local tauH is max(cgTgoMin, cgTgo - cgHLead).
+        if not (defined cgBStart) or cgBStart = 0 set cgBStart to time:seconds.
+        local tauVh is max(cgTauVhEnd, cgTauVh - (time:seconds - cgBStart)*(cgTauVh - cgTauVhEnd)/cgTauVhRamp).
 
         // --- horizontal: closing-speed profile ---
         local D   is rH:mag.
@@ -3771,9 +3779,9 @@ function CatchGuidance {
             local aFF  is 0.
             if vDes = vBrk set aFF to -aHf*vcP/max(vBrk, 0.1).
             else if vDes = vLin set aFF to -vcP/tauP.
-            set aH to eT*(aFF + (vDes - vc)/cgTauVh) - vPer/cgTauVh.
+            set aH to eT*(aFF + (vDes - vc)/tauVh) - vPer/tauVh.
         } else {
-            set aH to -vH/cgTauVh.
+            set aH to -vH/tauVh.
         }
         set aH to aH + vH*(DragDecel/max(vel:mag, 1)).
 
