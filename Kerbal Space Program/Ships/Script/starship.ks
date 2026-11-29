@@ -111,6 +111,7 @@ set fullAuto to false.
 set HideGUI to false.
 set showTelemetry to true.
 set LSCoords to ("0,0").
+set SBTO to false.              // Single Burn To Orbit
 if missionTime > 0  set missionTimer to time:seconds - missionTime.
 else if homeconnection:isconnected if exists("0:/settings.json") {
     set L to readjson("0:/settings.json").
@@ -859,6 +860,7 @@ set PlotAoAset to false.
 set yawctrl to 0.
 set PadB to false.
 set rAlt to 243000.
+set InsertBurnComplete to false.
 
 
 //---------------Finding Parts-----------------//
@@ -9757,7 +9759,8 @@ function Launch {
         if not fullAuto g:show().
 
         //set MJasc:ENABLED to false.
-        unlock steering. 
+        if SBTO unlock steering. 
+        else lock steering to prograde.
         SteeringManager:RESETTODEFAULT().
         set steeringmanager:pitchtorquefactor to 0.75.
         set steeringmanager:yawtorquefactor to 0.75.
@@ -9782,6 +9785,13 @@ function Launch {
         }
         ShutDownAllEngines().
         BackGroundUpdate().
+        if not SBTO { 
+        until InsertBurnComplete {
+            clearScreen.
+            SendPing().
+            LaunchLabelData().
+            wait 0.1.
+        }}
         if Booster:connection:isconnected sendMessage(Booster,"SECO").
         set DistanceToTarget to ((landingzone:lng - ship:geoposition:lng) * Planet1Degree).
         LogToFile("Distance flown from Launch Site to Orbit Complete: " + round(DistanceToTarget, 3) + "km").
@@ -9852,15 +9862,10 @@ function LaunchThrottle {
             else {
                 set MaxAccel to max(ship:availablethrust / (ship:mass), 0.000001).
             }
-            if periapsis < altitude - OrbitPrecision {
-                if apoapsis < targetap + 7500 {
+            if (periapsis < 0 and SBTO) or (periapsis < -3000*Scale and not SBTO) {
+                if apoapsis < targetap + 7500*Scale {
                     if apoapsis < targetap or MaintainVS and verticalspeed < 0 {
-                        if STOCK {
-                            set thr to max(min((1 * Planet1G) / MaxAccel, max(deltaV / MaxAccel, 0.1)), 0.33).
-                        }
-                        else {
-                            set thr to max(min((2 * Planet1G) / MaxAccel, max(deltaV / MaxAccel, 0.1)), 0.33).
-                        }
+                        set thr to max(min((Scale * Planet1G) / MaxAccel, max(deltaV / MaxAccel, 0.1)), 0.33).
                     }
                     else {
                         set thr to max(min(DesiredAccel / MaxAccel, max(deltaV / MaxAccel, 0.1)), 0.33).
@@ -9876,9 +9881,12 @@ function LaunchThrottle {
                     }
                 }
             }
+            else if periapsis < altitude - OrbitPrecision and SBTO {
+                set thr to 0.33.
+            }
             else {
                 set thr to 0.
-                if periapsis > body:atm:height {
+                if (periapsis > body:atm:height and SBTO) or (periapsis > -3000*Scale and not SBTO) {
                     set BurnComplete to true.
                 }
             }
@@ -13077,6 +13085,7 @@ function ReEntryAndLand {
             }
         }
         if ship:body:atm:sealevelpressure < 0.5 when RadarAlt < FlipAltitude + abs(verticalSpeed) then {
+            ActivateEngines(0).
             ActivateEngines(1).
         }
         //    for res in tank:resources {
@@ -13984,11 +13993,6 @@ function ReGuidUpdate {
             addons:tr:settarget(landingzone).
             SetRadarAltitude().
             if airspeed > 130 set staggerDelay to 0.3. else set staggerDelay to 0.9.
-            if SLEngines[2]:hassuffix("activate") SLEngines[2]:activate.
-            when time:seconds > LandingFlipStart + staggerDelay/1.8 then {
-                if SLEngines[1]:hassuffix("activate") SLEngines[1]:activate.
-                when time:seconds > LandingFlipStart + staggerDelay then if SLEngines[0]:hassuffix("activate") SLEngines[0]:activate.
-            }
 
 
             if ship:body:atm:sealevelpressure > 0.5 {
@@ -14010,10 +14014,10 @@ function ReGuidUpdate {
                 when true then { ShipLandGuidance(). return slGActive. }
                 lock throttle to slThrot. 
                 setflaps(40, 50, 1, 0).
-                when time:seconds > LandingFlipStart + staggerDelay + staggerDelay/1.8 then {
+                when time:seconds > LandingFlipStart + staggerDelay/1.8 then {
                     if SLEngines[1]:hassuffix("activate") SLEngines[1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
                     if random() < SLIgnCha/60 if SLEngines[1]:hassuffix("activate")  SLEngines[1]:getmodule("ModuleEnginesFX"):SetField("thrust limiter", 100).
-                    when time:seconds > LandingFlipStart + 2*staggerDelay then {
+                    when time:seconds > LandingFlipStart + staggerDelay then {
                         if SLEngines[0]:hassuffix("activate") SLEngines[0]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
                         if random() < SLIgnCha/60 if SLEngines[0]:hassuffix("activate") SLEngines[0]:getmodule("ModuleEnginesFX"):SetField("thrust limiter", 100).
                         if not (TargetOLM = "False") {
