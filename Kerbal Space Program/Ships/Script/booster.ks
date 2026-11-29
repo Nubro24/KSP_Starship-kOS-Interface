@@ -1175,7 +1175,7 @@ else {
             set BoosterRaptorThrust3 to 660.
         }
         set Scale to 1.
-        set CorrFactor to 0.5.
+        set CorrFactor to 0.54.
         set PIDFactor to 8.
         set CatchVS to -0.5.
     }
@@ -1264,32 +1264,33 @@ if Bl3LndProf set cgThrLow    to 0.85.
 else set cgThrLow   to 0.9.
 if Bl3LndProf set cgThrB      to 0.9 - Scale/10.
 else set cgThrB     to 0.9.
-set cgBrakeK        to 0.95.
-set cgThrRate       to 0.32.
+set cgBrakeK        to 0.92.
+set cgThrRate       to 0.75.
+set cgSlew          to 6.
 set cgThrMin        to 0.33.
 set cgPhaseDrop     to 0.6.
 set cgRetroUp       to 0.2.
 set cgRetroDev      to 4.
-set cgCorrGainA     to 0.25.
+set cgCorrGainA     to 0.32.
 set cgGateDecel     to 24.
 set cgTgoMin        to 2.
-set cgLead          to 0.6.
+set cgLead          to 1.24.
 set cgTauVz         to 1.2.
-set cgTauVh         to 3.
-set cgTauVhEnd      to 1.5.
-set cgTauVhRamp     to 3.
+set cgTauVh         to 3.2.
+set cgTauVhEnd      to 2.4.
+set cgTauVhRamp     to 5.
 set cgDLin          to 1.5*Scale.
 set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
 set cgTiltMax       to 32.
 set cgTiltMin       to 24.
-set cgEndHeight     to 2*Scale.
+set cgEndHeight     to 2.4*Scale.
 set cgHBrakeFrac    to 0.6.
 set cgHLead         to 1.5.
 set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
-else set cgVGateDes to 69 * (Scale*0.8 - 0.28).
+else set cgVGateDes to 69 * (Scale*0.6 + 0.04).
 set cgDistGainH     to 0.05.
 set cgActive        to false.
 set cgTgo           to 0.
@@ -1400,7 +1401,6 @@ function CatchGuidanceInit {
     set cgAMax0      to max(aMax, 0.001). 
     if not cgGateFixed set cgVGate to cgVGateDes.
     set cgPhase      to "A".
-    set cgBInit      to false.
     set cgTerminal   to false.
     set cgHT         to cgEndHeight.
     set cgLastT      to time:seconds.
@@ -1409,11 +1409,13 @@ function CatchGuidanceInit {
     set cgLastThrAcc to cgToSurf(facing:forevector * throttle * aMax).
     set cgLastAtot   to v(0,0,0).
     set CatchThrot   to cgThrFloorA.
-    set cgBStart to 0.
+    set cgBStart     to 0.
+    set cgHBrakeL    to false.
+    set cgLastDir    to -velocity:surface:normalized.
     set CatchSteer   to lookDirUp(-velocity:surface, RollVector).
-    set cgH    to vxcl(up:vector, TheTowerHeadingVector):normalized.
-    set cgVin  to 24*Scale^0.5.       
-    set cgDE to cgVin*(cgEndHeight - cgFloor)/abs(CatchVS).
+    set cgH          to vxcl(up:vector, TheTowerHeadingVector):normalized.
+    set cgVin        to 24*Scale^0.5.       
+    set cgDE         to cgVin*(cgEndHeight - cgFloor)/abs(CatchVS).
     set cgActive     to true.
 }
 
@@ -3068,7 +3070,7 @@ function Boostback {
                         if not RSS 
                             lock RadarAlt to vdot(up:vector, GridFins[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - LiftingPointToGridFinDist - 2.8.
                         else 
-                            lock RadarAlt to vdot(up:vector, GridFins[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - LiftingPointToGridFinDist + 1.5.
+                            lock RadarAlt to vdot(up:vector, GridFins[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - LiftingPointToGridFinDist + 0.2.
                     }
                     else {
                         if not RSS 
@@ -3238,7 +3240,7 @@ function Boostback {
                             set x to x + 1.
                         }
                     }
-                    when time:seconds > ShutdownTime + 3.08 and airspeed < 6 or verticalSpeed > -5*Scale then {
+                    when time:seconds > ShutdownTime + 3.08 and airspeed < 3 or verticalSpeed > -2*Scale then {
                         set downToThree to true.
                         if BoosterSingleEnginesRC[5+Block2Offset]:hassuffix("activate") and not NrCounterEngine:contains(6+Block2Offset) {
                             BoosterSingleEnginesRC[5+Block2Offset]:shutdown.
@@ -3282,7 +3284,7 @@ function Boostback {
             BoosterEngines[0]:getmodule("ModuleSEPEngineSwitch"):DOACTION("next engine mode", true).
             MidGimbMod:doaction("lock gimbal", true).
             if Block3Cluster { 
-                when time:seconds > ShutdownTime + 3 and airspeed < 7*Scale or verticalSpeed > -5*Scale or not Bl3LndProf then {
+                when time:seconds > ShutdownTime + 3 and airspeed < 3*Scale or verticalSpeed > -2*Scale or not Bl3LndProf then {
                     set downToThree to true.
                     BoosterEngines[0]:getmodule("ModuleSEPEngineSwitch"):DOACTION("next engine mode", true).
                     Mid2GimbMod:doaction("lock gimbal", true).
@@ -3366,6 +3368,7 @@ function Boostback {
     }
 
     set cgActive to false.
+    set RollVector to facing:topvector.
     lock steering to lookDirUp(up:vector, RollVector).
     set minThrottle to 0.33/(Scale^0.7).
     set throttleTime to time:seconds.
@@ -3594,13 +3597,14 @@ FUNCTION SteeringCorrections {
             }
             
             set DragDecel to ((airspeed^2)/9000) * min(1,305/airspeed).
+
             if alt:radar < 8000 and not downToThree {
+                set CorrFactor to OldCorrFactor - min(0.2,max(-45,vAng(TheTowerHeadingVector,ApproachVector) - 90)/360).
                 set LngCtrlPID:setpoint to CorrFactor * groundspeed.
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
                 set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90).
-                set CorrFactor to OldCorrFactor - ((vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/180).
             }
             else if LandingBurnStarted set LatCtrlPID:setpoint to 0.
         } 
@@ -3756,7 +3760,7 @@ function CatchGuidance {
         } else if cgBraking set aZnet to max(aReq, aCoast).
 
         set cgTgo to 2*max(dz, 0)/max(S, 0.5).
-        local tauH is max(cgTgoMin, cgTgo - cgHLead).
+        local tauH is max(0.2, cgTgo - cgHLead).
         if not (defined cgBStart) or cgBStart = 0 set cgBStart to time:seconds.
         local tauVh is max(cgTauVhEnd, cgTauVh - (time:seconds - cgBStart)*(cgTauVh - cgTauVhEnd)/cgTauVhRamp).
 
@@ -3769,17 +3773,21 @@ function CatchGuidance {
             local eT   is -rH/D.
             local vc   is vdot(vH, eT).
             local vPer is vH - eT*vc.
-            local Dv   is D.
-            local disc is (aHf*tauH)^2 - 2*aHf*Dv.
-            local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else aHf*tauH.
-            local vBrk is sqrt(2*aHf*D).
-            local vLin is D/tauP.
-            local vDes is min(vBrk, min(vCr, vLin)).
             local vcP  is max(vc, 0).
-            local aFF  is 0.
-            if vDes = vBrk set aFF to -aHf*vcP/max(vBrk, 0.1).
-            else if vDes = vLin set aFF to -vcP/tauP.
-            set aH to eT*(aFF + (vDes - vc)/tauVh) - vPer/tauVh.
+            local aNeed is vcP^2/(2*max(D, 0.1)).
+            if not cgHBrakeL and vc > 0 and aNeed >= aHf set cgHBrakeL to true.
+
+            local aAlong is 0.
+            if D < cgDLin or vc <= 0 {
+                set aAlong to (D/tauP - vc)/tauVh. 
+            } else if cgHBrakeL {
+                set aAlong to -aNeed. 
+            } else {
+                local disc is (aHf*tauH)^2 - 2*aHf*D.
+                local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else sqrt(2*aHf*D).
+                set aAlong to (vCr - vc)/tauVh. 
+            }
+            set aH to eT*aAlong - vPer/tauVh.
         } else {
             set aH to -vH/tauVh.
         }
@@ -3793,6 +3801,16 @@ function CatchGuidance {
         if aH2:mag > hMax set aH2 to aH2:normalized*hMax.
         set aThr to upV*aZ + aH2.
     }
+
+    // --- slew limit on thrust direction ---
+    local dNew is aThr:normalized.
+    local ang  is vang(cgLastDir, dNew).
+    local step is cgSlew*dt.
+    if ang > step and ang < 179 {
+        local dLim is (cgLastDir*sin(ang - step) + dNew*sin(step))/sin(ang).
+        set aThr to dLim:normalized * aThr:mag.
+    }
+    set cgLastDir to aThr:normalized.
 
     // --- outputs ---
     set CatchThrot to min(1, max(cgThrMin, aThr:mag/aMax)).

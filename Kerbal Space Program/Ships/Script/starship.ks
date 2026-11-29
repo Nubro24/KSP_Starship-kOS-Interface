@@ -9932,8 +9932,11 @@ Function LaunchSteering {
         }
     }
 
-    if altitude - LaunchElev < 120 {
+    if altitude - LaunchElev < 42*Scale {
         set result to heading(myAzimuth + TargetError, 90).
+    } 
+    else if altitude - LaunchElev < 100 {
+        set result to heading(myAzimuth + TargetError, 88).
     } 
     else if altitude - LaunchElev < 1000 {
         if RSS {
@@ -10393,7 +10396,7 @@ function InsertionBurn {
             }
             if kuniverse:timewarp:warp > 0 set kuniverse:timewarp:warp to 0.
             set message1:text to "<b>Insertion Burn in:</b>  " + timeSpanCalculator(max(0, bTime - time:seconds)).
-            set message2:text to "<b>ΔV:</b>  <color=yellow>" + round(InsDeltaV, 1) + "m/s</color>   <b>Engine:</b> <color=magenta>SL " + InsertEngNr + "</color>".
+            set message2:text to "<b>ΔV:</b>  <color=yellow>" + round(InsDeltaV, 1) + "m/s</color>   <b>Engine:</b> <color=magenta>SL " + (InsertEngNr+1) + "</color>".
             set message3:text to "<b>Burn Duration:</b>      " + round(InsBurnDuration) + "s   <b>Err:</b> " + round(vang(InsBVec, facing:forevector), 1) + "°".
             BackGroundUpdate().
             wait 0.05.
