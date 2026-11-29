@@ -1002,15 +1002,15 @@ function CreateTelemetry {
     set bAttitude:style:margin:top to 12*TScale.
 
     set missionTimeLabel:style:wordwrap to false.
-    set missionTimeLabel:style:margin:left to 140*TScale.
+    set missionTimeLabel:style:margin:left to 130*TScale.
     set missionTimeLabel:style:margin:right to 160*TScale.
-    set missionTimeLabel:style:margin:top to 60*TScale.
+    set missionTimeLabel:style:margin:top to 70*TScale.
     set missionTimeLabel:style:width to 160*TScale.
     set missionTimeLabel:style:fontsize to 42*TScale.
     set missionTimeLabel:style:align to "center".
 
     set ClockHeader:style:wordwrap to false.
-    set ClockHeader:style:margin:left to 140*TScale.
+    set ClockHeader:style:margin:left to 130*TScale.
     set ClockHeader:style:margin:right to 160*TScale.
     set ClockHeader:style:margin:top to 10*TScale.
     set ClockHeader:style:width to 160*TScale.
@@ -1175,7 +1175,7 @@ else {
             set BoosterRaptorThrust3 to 660.
         }
         set Scale to 1.
-        set CorrFactor to 0.3.
+        set CorrFactor to 0.5.
         set PIDFactor to 8.
         set CatchVS to -0.5.
     }
@@ -1270,25 +1270,25 @@ set cgThrMin        to 0.33.
 set cgPhaseDrop     to 0.6.
 set cgRetroUp       to 0.2.
 set cgRetroDev      to 4.
-set cgCorrGainA     to 0.2.
+set cgCorrGainA     to 0.25.
 set cgGateDecel     to 24.
-set cgTgoMin        to 4.
+set cgTgoMin        to 2.
 set cgLead          to 0.6.
 set cgTauVz         to 1.2.
-set cgTauVh         to 2.3.
-set cgTauP          to 2*cgTauVh.
+set cgTauVh         to 2.5.
+set cgDLin          to 1.5*Scale.
 set cgDzHold        to 0.5*Scale.
-set cgHBrakeK       to 0.8.      
 set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
-set cgTiltMax       to 38.
-set cgTiltMin       to 32.
+set cgTiltMax       to 32.
+set cgTiltMin       to 24.
 set cgEndHeight     to 2*Scale.
+set cgHBrakeFrac    to 0.6.
 set cgHLead         to 1.5.
 set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
 else set cgVGateDes to 69 * (Scale*0.8 - 0.28).
-set cgDistGainH     to 0.04.
+set cgDistGainH     to 0.2.
 set cgActive        to false.
 set cgTgo           to 0.
 set cgPhase         to "A".
@@ -2459,19 +2459,18 @@ function Boostback {
                     if vessel("Booster"):partsnamed(HSRpartname):length > 0 set vessel("Booster"):name to "Booster HSR".
                 }
                 if kuniverse:activevessel:partsnamed(HSRpartname):length = 0 set kuniverse:activevessel:name to "Booster".
-                set ShortBurst to time:seconds.
-                rcs on.
-                when ShortBurst + 1.4 < time:seconds then rcs off.
             }
         }
         else if defined HSR {
             set LFBoosterFuelCutOff to LFBoosterFuelCutOff*1.03.
         }
+                set ShortBurst to time:seconds.
+                rcs on.
+                when ShortBurst + 1.4 < time:seconds then rcs off.
 
         if not HSRJet set turnTime to turnTime - 10.
         set CurrentVec to ship:facing:forevector.
-        if BoosterType:contains("Block3") set LeftVector to -ship:facing:starvector.
-        else set LeftVector to ship:facing:starvector.
+        set LeftVector to -vCrs(up:vector,facing:forevector).
 
         when time:seconds - turnTime > 1.8 then {
             if ship:partsnamed("FNB.BL1.BOOSTERLOX"):length = 0 and ship:partsnamed("FNB.BL3.BOOSTERLOX"):length = 0 if BoosterCore:thrust > 0 {
@@ -2811,7 +2810,7 @@ function Boostback {
         when LngError > -50*Scale then {
             if not LandingBurnStarted lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-(0.8*Scale^0.6)*BoosterGlideFactor*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
             when LngError > 12*Scale then {
-                if not LandingBurnStarted lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-0.65*BoosterGlideFactor*Scale*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
+                if not LandingBurnStarted lock SteeringVector to lookdirup(-velocity:surface * AngleAxis(-0.7*BoosterGlideFactor*Scale*LngCtrl, lookdirup(-velocity:surface, up:vector):starvector) * AngleAxis(LatCtrl, up:vector), ApproachVector * AngleAxis(2 * LatCtrl, up:vector)).
             }
         }
     }
@@ -3747,7 +3746,7 @@ function CatchGuidance {
         local aZnet is aCoast.
         if dz <= cgDzHold {
             set aZnet to (vTz - vz)/cgTauVz.
-            set cgTerminal to true.                      // telemetry only
+            set cgTerminal to true.
         } else if cgBraking set aZnet to max(aReq, aCoast).
 
         set cgTgo to 2*max(dz, 0)/max(S, 0.5).
@@ -3755,24 +3754,28 @@ function CatchGuidance {
 
         // --- horizontal: closing-speed profile ---
         local D   is rH:mag.
-        local aHb is cgHBrakeK*gMag*tan(cgTiltMin).
+        local aHf is gMag*tan(cgHBrakeFrac*cgTiltMin).
+        local tauP is sqrt(cgDLin/(2*aHf)).
         local aH  is v(0,0,0).
         if D > 0.05 {
             local eT   is -rH/D.
             local vc   is vdot(vH, eT).
             local vPer is vH - eT*vc.
-            local vBrk is sqrt(2*aHb*D).
-            local vTim is 2*D/tauH.
-            local vLin is D/cgTauP.
-            local vDes is min(vBrk, min(vTim, vLin)).
+            local Dv   is D.
+            local disc is (aHf*tauH)^2 - 2*aHf*Dv.
+            local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else aHf*tauH.
+            local vBrk is sqrt(2*aHf*D).
+            local vLin is D/tauP.
+            local vDes is min(vBrk, min(vCr, vLin)).
             local vcP  is max(vc, 0).
-            local aFF  is -vcP/cgTauP.
-            if vDes = vBrk set aFF to -aHb*vcP/max(vBrk, 0.1).
-            else if vDes = vTim set aFF to (vTim - 2*vcP)/tauH.
+            local aFF  is 0.
+            if vDes = vBrk set aFF to -aHf*vcP/max(vBrk, 0.1).
+            else if vDes = vLin set aFF to -vcP/tauP.
             set aH to eT*(aFF + (vDes - vc)/cgTauVh) - vPer/cgTauVh.
         } else {
             set aH to -vH/cgTauVh.
         }
+        set aH to aH + vH*(DragDecel/max(vel:mag, 1)).
 
         set aThr to upV*aZnet + aH + upV*gMag - dVec.
 
@@ -4447,18 +4450,18 @@ function GetBoosterRotation {
         if PadB {
             if RadarAlt < 0.9*BoosterHeight {
                 set varVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.3-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + min(3,cgTgo)*GSVec*0.2).
+                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + min(3,cgTgo)*GSVec*0.5).
             } else {
                 set varVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + cgTgo*GSVec*0.5).
+                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + cgTgo*GSVec*0.6).
             }
         } else {
             if RadarAlt < 0.9*BoosterHeight {
                 set varVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.3-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + min(3,cgTgo)*GSVec*0.2).
+                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + min(3,cgTgo)*GSVec*0.5).
             } else {
                 set varVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + cgTgo *GSVec*0.3).
+                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + cgTgo *GSVec*0.6).
             }
         }
         set varVecFinal to (varVec + varPredctVec)/2.

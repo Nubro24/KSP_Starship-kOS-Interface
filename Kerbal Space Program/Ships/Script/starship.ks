@@ -112,6 +112,13 @@ set HideGUI to false.
 set showTelemetry to true.
 set LSCoords to ("0,0").
 set SBTO to false.              // Single Burn To Orbit
+set InsertionPlanned to true.
+if homeconnection:isconnected if exists("0:/settings.json") {
+    set L to readjson("0:/settings.json").
+    if L:haskey("InsertionPlanned") {
+        set InsertionPlanned to L["InsertionPlanned"].
+    }
+} 
 if missionTime > 0  set missionTimer to time:seconds - missionTime.
 else if homeconnection:isconnected if exists("0:/settings.json") {
     set L to readjson("0:/settings.json").
@@ -664,6 +671,7 @@ set config:obeyhideui to false.
 set Phase2 to false.
 
 set DeOrbitEngNr to 1. // Engine used for Single Engine DeOrbit Burn
+set InsertEngNr to 1.  // Engine used for Orbital Insertion Burn (not SBTO)
 set MZHeight to 60*Scale.
 set SNStart to 41.  // Defines the first Serial Number when multiple ships are found and renaming is necessary.
 set MaxTilt to 3.5.  // Defines maximum allowed slope for the Landing Zone Search Function
@@ -1770,7 +1778,7 @@ set reTL1       to 12.      // [s]    L1 = V·T
 set reKL1T      to 0.5.     // [-]    final-line L1 ≤ k·(distance to target)
 // --- turn ---
 set reKTrig     to 0.95.    // [-]    turn planned/triggered at sin(φ) = k·sin(φ_max)  (rest = reserve)
-set reKTurnL    to 0.5.     // [-]    lift factor of the turn model (lower = wider turn planned = more lateral room)
+set reKTurnL    to 0.8.     // [-]    lift factor of the turn model (lower = wider turn planned = more lateral room)
 set reFinHdg    to 5.       // [deg]  TURN ends (FINAL) below this remaining heading change
 set reKVe       to 1.15.    // [-]    turn should end at k·reVTerm
 set reYBias     to 1200*Scale^0.7.    // [m] turn rolls out this far short of the final line (bellyflop corrects forward)
@@ -1969,7 +1977,6 @@ function slFromSurf {
     return up:vector*c:x + north:vector*c:y + vcrs(up:vector, north:vector)*c:z.
 }
 
-// thrust axis (unit, ship-raw) from thrust-weighted engine positions
 function slThrustAxis {
     local sumF is 0.
     local sumP is v(0,0,0).
@@ -1984,7 +1991,6 @@ function slThrustAxis {
     return (ship:position - sumP/sumF):normalized.
 }
 
-// reference point on the centre line at catch height (same part as RadarAlt)
 function slRefPoint {
     if not AFTONLY local p is FLflap:position.
     else local p is Nose:position.
@@ -3017,24 +3023,6 @@ set bStaticFire:onclick to {
     }
     sendMessage(processor(Volume("Booster")),"StaticFire").
 }.
-
-//set HAFTFinished to false.
-//local sHAFT is FlightSettingsLayout3:addbutton(" Start High Altitude Flight Test").
-//    set sHAFT:style:fontsize to 16.
-//    set sHAFT:style:margin:left to 24.
-//    set sHAFT:style:margin:top to 24.
-//    set sHAFT:style:margin:right to 16.
-//    set sHAFT:style:height to 24.
-//set sHAFT:onclick to {
-//    set IgnitionChances:pressed to false.
-//    IgnitionChancesGUI:hide().
-//    IgnitionChancesOpen:hide().
-//    when HAFTFinished then {
-//        set HAFTFinished to false.
-//        IgnitionChancesOpen:show().
-//    }
-//    HighAltitudeFlightTest().
-//}.
 
 set IgnitionChances:ontoggle to {
     parameter toggle.
@@ -8484,7 +8472,10 @@ if addons:tr:available and not startup {
         }
     }
     if ship:status = "FLYING" and eta:periapsis < eta:apoapsis and alt:radar > 1000 or ship:status = "SUB_ORBITAL" and eta:periapsis < eta:apoapsis and alt:radar > 1000 {
-        if ship:body:atm:exists {
+        if InsertionPlanned {
+            InsertionBurn().
+        }
+        else if ship:body:atm:exists {
             ReEntryAndLand().
         }
         else {
@@ -9747,6 +9738,11 @@ function Launch {
             }
         }
 
+        when apoapsis > TargetAp*0.9 and periapsis > -TargetAp then {
+            set InsertionPlanned to true.
+            SaveToSettings("InsertionPlanned", "true").
+        }
+
         until BurnComplete or AbortLaunchInProgress {
             clearscreen.
             SendPing().
@@ -9785,13 +9781,15 @@ function Launch {
         }
         ShutDownAllEngines().
         BackGroundUpdate().
-        if not SBTO { 
+        if not SBTO { InsertionBurn().
         until InsertBurnComplete {
             clearScreen.
             SendPing().
             LaunchLabelData().
             wait 0.1.
         }}
+        set InsertionPlanned to false.
+        SaveToSettings("InsertionPlanned", "false").
         if Booster:connection:isconnected sendMessage(Booster,"SECO").
         set DistanceToTarget to ((landingzone:lng - ship:geoposition:lng) * Planet1Degree).
         LogToFile("Distance flown from Launch Site to Orbit Complete: " + round(DistanceToTarget, 3) + "km").
@@ -10319,6 +10317,154 @@ FUNCTION LAZcalc {
         }.
     }.
 }.
+
+function InsertionDVAt {
+    parameter tInsert. 
+    local rVec is positionat(ship, tInsert) - ship:body:position.
+    local vVec is velocityat(ship, tInsert):orbit.
+    return sqrt(ship:body:mu / rVec:mag) * vxcl(rVec, vVec):normalized - vVec.
+}
+
+function InsertionDV {
+    local rVec is -ship:body:position.
+    local vVec is ship:velocity:orbit.
+    return sqrt(ship:body:mu / rVec:mag) * vxcl(rVec, vVec):normalized - vVec.
+}
+
+function InsertionBurn {
+    parameter AlignTime is 20.
+
+    set InsertBurnComplete to false.
+    set config:ipu to CPUSPEED.
+    set mST to steeringManager:maxstoppingtime.
+    if ShipType:contains("Block1") set steeringManager:maxstoppingtime to mST/2.
+
+    if periapsis > body:atm:height and apoapsis - periapsis < OrbitPrecision {
+        LogToFile("Insertion Burn skipped, orbit already within precision").
+        set InsertBurnComplete to true.
+        return.
+    }
+
+    lock InsMaxAccel to max(SLEngines[InsertEngNr]:possiblethrust, 0.001) / ship:mass.
+    lock InsBurnAccel to min(19.62, InsMaxAccel).
+
+    if eta:apoapsis > 0.5 * ship:orbit:period set tNode to time:seconds + AlignTime.
+    else set tNode to time:seconds + eta:apoapsis.
+    set InsBurnDur to InsertionDVAt(tNode):mag / InsBurnAccel.
+    if tNode - 0.5 * InsBurnDur < time:seconds + AlignTime {
+        set tNode to time:seconds + AlignTime + 0.5 * InsBurnDur.
+    }
+
+    lock InsDVVec to InsertionDV().
+    lock InsDeltaV to InsDVVec:mag.
+    lock InsBurnDuration to InsDeltaV / InsBurnAccel.
+    LogToFile("Insertion Burn planned: dV " + round(InsDeltaV, 1) + "m/s, Engine " + InsertEngNr).
+
+    set runningprogram to "Insertion Burn".
+    set EngineFail to false.
+    set InsAttempts to 0.
+    set InsDone to false.
+    rcs on.
+
+    until InsDone or InsAttempts > 2 or AbortLaunchInProgress {
+        set InsAttempts to InsAttempts + 1.
+        set EngineFail to false.
+
+        set InsOffsetAngle to vang(ship:position - SLEngines[InsertEngNr]:position, facing:forevector).
+        lock InsBVec to InsDVVec * AngleAxis(InsOffsetAngle, up:vector).
+        if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+        if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:getmodule("ModuleSEPRaptor"):setfield("actuate limit", 100 * InsOffsetAngle / 11).
+        if InsertEngNr = 0 set InsRoll to 0.
+        else if InsertEngNr = 1 set InsRoll to -120.
+        else if InsertEngNr = 2 set InsRoll to 120.
+
+        lock steering to lookdirup(InsBVec, AngleAxis(InsRoll, InsBVec) * vcrs(up:vector, InsBVec):normalized).
+
+        set InsOthersOut to false.
+        set bTime to tNode - 0.5 * InsBurnDuration.
+        until time:seconds > bTime or AbortLaunchInProgress {
+            set bTime to tNode - 0.5 * InsBurnDuration.
+            if not InsOthersOut and time:seconds > bTime - 1.6 {
+                for i in range(0, SLEngines:length) {
+                    if not (i = InsertEngNr) and SLEngines[i]:hassuffix("activate")
+                        SLEngines[i]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+                }
+                set InsOthersOut to true.
+            }
+            if kuniverse:timewarp:warp > 0 set kuniverse:timewarp:warp to 0.
+            set message1:text to "<b>Insertion Burn in:</b>  " + timeSpanCalculator(max(0, bTime - time:seconds)).
+            set message2:text to "<b>ΔV:</b>  <color=yellow>" + round(InsDeltaV, 1) + "m/s</color>   <b>Engine:</b> <color=magenta>SL " + InsertEngNr + "</color>".
+            set message3:text to "<b>Burn Duration:</b>      " + round(InsBurnDuration) + "s   <b>Err:</b> " + round(vang(InsBVec, facing:forevector), 1) + "°".
+            BackGroundUpdate().
+            wait 0.05.
+        }
+        if AbortLaunchInProgress break.
+
+        set tAlign to time:seconds + 10.
+        until vang(InsBVec, facing:forevector) < 5 or time:seconds > tAlign {
+            BackGroundUpdate().
+            wait 0.05.
+        }
+
+        LogToFile("Starting Insertion Burn (Engine " + InsertEngNr + ", Attempt " + InsAttempts + ")").
+        set runningprogram to "Performing Insertion".
+        if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:activate.
+        set tIgn to time:seconds.
+        set tBurnMax to time:seconds + 3 * InsBurnDuration + 15.
+
+        until vdot(facing:forevector, InsDVVec) < 0 or InsDeltaV < 0.2 or time:seconds > tBurnMax or AbortLaunchInProgress {
+            BackGroundUpdate().
+            if vang(facing:forevector, InsBVec) < 10 or InsDeltaV < 1.5 {
+                lock throttle to max(min(InsDeltaV / InsMaxAccel, InsBurnAccel / InsMaxAccel), 0.2).
+            }
+            else lock throttle to 0.
+            if shipThrust < 20 and throttle > 0.1 and time:seconds > tIgn + 1.5 {
+                set EngineFail to true.
+                break.
+            }
+            if InsDeltaV > 5 lock steering to lookdirup(InsBVec, ship:facing:topvector).
+            else lock steering to "kill".
+            if kuniverse:timewarp:warp > 0 set kuniverse:timewarp:warp to 0.
+            set message1:text to "<b>Performing Insertion Burn..</b>".
+            set message2:text to "<b>ΔV left:</b>  <color=yellow>" + round(InsDeltaV, 1) + "m/s</color>   <b>Orbit:</b> " + round(apoapsis/1000, 1) + "km x " + round(periapsis/1000, 1) + "km".
+            set message3:text to "<b>Burn Duration:</b>      " + round(InsBurnDuration) + "s".
+            wait 0.05.
+        }
+        lock throttle to 0.
+        if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:shutdown.
+
+        for i in range(0, SLEngines:length) {
+            if SLEngines[i]:hassuffix("activate") {
+                SLEngines[i]:getmodule("ModuleSEPRaptor"):doaction("disable actuate out", true).
+                SLEngines[i]:getmodule("ModuleSEPRaptor"):setfield("actuate limit", 100).
+            }
+        }
+
+        if EngineFail {
+            LogToFile("Insertion Burn: Engine " + InsertEngNr + " failed, switching engine").
+            set message1:text to "<b><color=red>Engine (" + (InsertEngNr+1) + ") Failed!</color></b>".
+            set message2:text to "<b>Retrying with next Engine..</b>".
+            set InsertEngNr to mod(InsertEngNr + 1, SLEngines:length).
+            lock InsMaxAccel to max(SLEngines[InsertEngNr]:possiblethrust, 0.001) / ship:mass.
+            wait 1.
+        }
+        else set InsDone to true.
+    }
+
+    lock throttle to 0.
+    unlock steering.
+    unlock InsBVec.
+    unlock InsDeltaV.
+    unlock InsDVVec.
+    unlock InsBurnDuration.
+    unlock InsBurnAccel.
+    unlock InsMaxAccel.
+    rcs off.
+    if ShipType:contains("Block1") set steeringManager:maxstoppingtime to mST.
+    if InsDone LogToFile("Insertion Burn complete: " + round(apoapsis/1000, 1) + "km x " + round(periapsis/1000, 1) + "km").
+    else LogToFile("Insertion Burn NOT completed (Engine failures / Abort)").
+    set InsertBurnComplete to true.
+}
 
 
 
@@ -17824,7 +17970,7 @@ function updateTelemetry {
     if Tseconds < 9.1 {
         set Tseconds to "0"+Tseconds.
     }
-    if Boosterconnected or runningprogram = "LAUNCH" {
+    if Boosterconnected or runningprogram = "LAUNCH" or runningprogram:contains("Insertion") {
         set missionTimeLabel:text to "".
         set ClockHeader:text to "".
         VersionDisplay:hide().
