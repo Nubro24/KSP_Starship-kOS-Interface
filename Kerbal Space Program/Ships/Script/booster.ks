@@ -3513,9 +3513,9 @@ function Boostback {
 
 
     function ClosingAngle {
-        set EarlyAngle to (5/(1+constant:e^(-2.5*((RadarRatio) - 3.2)))) + 3.
-        set MidAngle to (4/(1+constant:e^(-8*((RadarRatio) - 1)))) + 3.
-        set LateAngle to (1.5/(1+constant:e^(-12*((RadarRatio) - 0.1)))).
+        set EarlyAngle to (5/(1+constant:e^(-2.5*((RadarRatio) - 4.5)))) + 3.
+        set MidAngle to (4/(1+constant:e^(-7*((RadarRatio) - 2.4)))) + 3.
+        set LateAngle to (1.5/(1+constant:e^(-10*((RadarRatio) - 0.4)))).
 
         set angle to LateAngle*MidAngle*EarlyAngle.
         if BoosterLanded set angle to 0.

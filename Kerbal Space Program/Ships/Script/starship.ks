@@ -659,8 +659,8 @@ else {       // Stock Kerbin
 FindParts().
 
 
-set aoa to 61.
-if RSS set aoa to 65.7.
+set aoa to 62.
+if RSS set aoa to 65.
 set currentAoA to aoa.
 set maxAoA to 90.
 
@@ -1722,6 +1722,11 @@ set rsRollRange to 42.  // [deg] roll position control only below this pointing 
 set rsTauW to 0.1.      // [s]   body-rate filter
 set rsKthB to 0.09.    // [1/deg]     direct stiffness in the bellyflop
 set rsKiB  to 0.012.    // [1/(deg·s)] trim integrator in the bellyflop
+set rsKwB    to 0.3.    // [1/(deg/s)] rate loop pitch/yaw in the bellyflop (more damping than rsKw)
+set rsTauLagB to 1.0.   // [s]   input-to-effect delay assumed in the bellyflop (prediction horizon)
+set rsKFF    to 0.      // [-]   feed-forward of the target's own rotation rate outside the bellyflop (0 = off, as before)
+set rsKFFB   to 1.      // [-]   ... in the bellyflop (1 = follow a moving target without lag)
+set rsFFJump to 3.      // [deg] a target step larger than this is a jump, not motion (no feed-forward)
 set reYawRollK0 to 1.2.   // [-]   coordination yaw per degree of roll (small)
 set reKYawA     to 0.5.   // [-]   lateral accel per sin(yaw), in g  (smaller = more yaw per demand)
 set reYawMaxT   to 60.    // [deg] max yaw in the bellyflop
@@ -1750,6 +1755,10 @@ function ReRawSteerInit {
     set rsAlphaEst  to 0.
     set rsAlphaEstR to 0.
     set rsAccF to v(0,0,0).
+    set rsTgtF  to facing:forevector.
+    set rsTgtT  to facing:topvector.
+    set rsTgtTm to -10.
+    set rsTgtW  to v(0,0,0).
     set rsActive to true.
     unlock steering.
 }
@@ -1805,8 +1814,9 @@ set reKClamp    to 0.3.     // [-]    max share of the required L/D the damping 
 set reTauAero   to 5.       // [s]    filter of the axial/normal force ratio
 // --- after the turn (FINAL) ---
 set reFinPhi    to 30.      // [deg]  max bank in FINAL
-set reFinTv     to 6.       // [s]    FINAL lateral-speed loop time constant (≥ ~1.5× the bank response lag)
-set reFinTp     to 12.      // [s]    FINAL position loop time constant (≈ 2·reFinTv for ζ ≈ 0.7)
+set reFinTv     to 10.      // [s]    FINAL lateral-speed loop time constant (≥ ~1.5× the bank response lag)
+set reFinTp     to 20.      // [s]    FINAL position loop time constant (≈ 2·reFinTv for ζ ≈ 0.7)
+set reFinLead   to 4.       // [s]    FINAL: lateral speed predicted this far ahead from the measured lateral accel (bank lag)
 set reSpPeriod  to 1.       // [s]    plan / turn-check interval
 // --- windows / terminal (unchanged) ---
 set reLMin      to 1.       // [m/s²] min lift to run
@@ -1828,6 +1838,7 @@ set reRollMaxT  to 5.       // [deg] max belly roll in the bellyflop
 set reRollRate  to 2.       // [deg/s] roll command rate
 set reRollSign  to 1.       // [-]  flip if the ship rolls AWAY from the aim point
 set reSteerTau  to 1.0.     // [s]  target filter
+set reSteerLead to 0.5.     // [s]  bellyflop: build the target on the velocity predicted this far ahead (cancels the filter lag of the turning path)
 set reTerm      to false.
 set reAoACmd    to 0.
 set reGActive   to false.
@@ -10022,7 +10033,7 @@ Function LaunchSteering {
         set result to heading(myAzimuth + TargetError, 90).
     } 
     else if altitude - LaunchElev < 100 {
-        set result to heading(myAzimuth + TargetError, 88).
+        set result to heading(myAzimuth + TargetError, 89).
     } 
     else if altitude - LaunchElev < 1000 {
         if RSS {
@@ -13319,24 +13330,12 @@ function ReEntryAndLand {
                 }
             }
         }
-        when RadarAlt < FlipAltitude + abs(verticalSpeed) then {
-            ActivateEngines(0).
+        when RadarAlt < FlipAltitude + abs(verticalSpeed*2) then {
+            if SLEngines[0]:hassuffix("activate") SLEngines[0]:activate.
+            when RadarAlt < FlipAltitude + abs(verticalSpeed*1.2) then if SLEngines[1]:hassuffix("activate") SLEngines[1]:activate.
+            when RadarAlt < FlipAltitude + abs(verticalSpeed*0.7) then if SLEngines[2]:hassuffix("activate") SLEngines[2]:activate.
             if ship:body:atm:sealevelpressure < 0.5 ActivateEngines(1).
         }
-        //    for res in tank:resources {
-        //        if res:name = "Oxidizer" {
-        //            set RepositionOxidizer to TRANSFERALL("Oxidizer", HeaderTank, Tank).
-        //            set RepositionOxidizer:ACTIVE to TRUE.
-        //        }
-        //        if res:name = "LiquidFuel" {
-        //            set RepositionLF to TRANSFERALL("LiquidFuel", HeaderTank, Tank).
-        //            set RepositionLF:ACTIVE to TRUE.
-        //        }
-        //        if res:name = "LqdMethane" {
-        //            set RepositionLF to TRANSFERALL("LqdMethane", HeaderTank, Tank).
-        //            set RepositionLF:ACTIVE to TRUE.
-        //        }
-        //    }
         
         if ship:body:atm:sealevelpressure > 0.5 {
             until RadarAlt < FlipAltitude or altitude - AvailableLandingSpots[4] < FlipAltitude or cancelconfirmed and not ClosingIsRunning or vAng(facing:forevector,up:vector) < 45 and RadarAlt < 2*FlipAltitude {
@@ -13460,13 +13459,16 @@ function ReEntrySteering {
         set DesiredAoA to min(max(minAoA, DesiredAoA), maxAoA).
         set pitchctrl to DesiredAoA - aoa. 
 
+        local vSt is velocity:surface.
+        if reTerm set vSt to vSt + (reAeroV - up:vector*(body:mu/body:position:sqrmagnitude))*reSteerLead.   // [m/s] predicted velocity
         if reTerm and reE1Term:mag > 0.5 {
             if reFrameT0 < 0 set reFrameT0 to time:seconds.
             local fw is min(1, (time:seconds - reFrameT0)/reFrameBlend).
-            set SRFPRGD to lookdirup(velocity:surface, vxcl(velocity:surface, up:vector + reE1Term*fw)).
+            set SRFPRGD to lookdirup(vSt, vxcl(vSt, up:vector + reE1Term*fw)).
         }
         else {
-            set SRFPRGD to srfprograde.
+            if reTerm set SRFPRGD to lookdirup(vSt, srfprograde:topvector).
+            else set SRFPRGD to srfprograde.
             set reFrameT0 to -1.
         }
 
@@ -13765,19 +13767,32 @@ function ReRawSteer {
         set rsAlphaEstR to rsAlphaEstR + (rawANR - rsAlphaEstR)*min(1, dt/(3 + dt)).
     }
 
-    // --- errors [deg] in the body frame ---
+    local rawTs is rsTs.  local rawAB is rsAlphaB.  local rawWM is rsWMax.
+    local rawTL is rsTauLag.  local rawKw is rsKw.  local rawKFF is rsKFF.
+    if Bellyflop { set rawTs to rsTsB. set rawAB to rsAlphaBB. set rawWM to rsWMaxB. set rawTL to rsTauLagB. set rawKw to rsKwB. set rawKFF to rsKFFB. }
+
+    // --- target motion [deg/s] in body axes, measured each time the target is updated (feed-forward) ---
     local rawtF is tgt:forevector.
     local rawtT is tgt:topvector.
+    local rawTA is max(vang(rawtF, rsTgtF), vang(rawtT, rsTgtT)).
+    if rawTA > 0.001 {
+        if rawTA < rsFFJump and now - rsTgtTm < 1 set rsTgtW to v(vdot(rawtF - rsTgtF, rawTp), vdot(rawtF - rsTgtF, rawSt), vdot(rawtT - rsTgtT, rawSt))*(57.3/max(rsPeriod, now - rsTgtTm)).
+        else set rsTgtW to v(0,0,0).
+        set rsTgtF to rawtF.  set rsTgtT to rawtT.  set rsTgtTm to now.
+    }
+    else if now - rsTgtTm > 1 set rsTgtW to v(0,0,0).
+    local rawFF is rsTgtW*rawKFF.
+    set rawFF to v(max(-rawWM, min(rawWM, rawFF:x)), max(-rawWM, min(rawWM, rawFF:y)), max(-rsWMaxR, min(rsWMaxR, rawFF:z))).
+
+    // --- errors [deg] in the body frame, predicted over the input delay (ship AND target move) ---
     local rawe is v(arctan2(vdot(rawtF, rawTp), vdot(rawtF, rawFw)),
                     arctan2(vdot(rawtF, rawSt), vdot(rawtF, rawFw)),
                     arctan2(vdot(rawtT, rawSt), vdot(rawtT, rawTp))).
-    local rawWh is rsW + rsAccF*rsTauLag.
-    local rawEh is rawe - rsW*rsTauLag - rsAccF*(0.5*rsTauLag^2).
+    local rawWh is rsW + rsAccF*rawTL.
+    local rawEh is rawe - rsW*rawTL - rsAccF*(0.5*rawTL^2) + rawFF*rawTL.
     local angErr is vang(rawtF, rawFw).
     local wR is max(0, min(1, (rsRollRange - angErr)/(0.5*rsRollRange))).
 
-    local rawTs is rsTs.  local rawAB is rsAlphaB.  local rawWM is rsWMax.
-    if Bellyflop { set rawTs to rsTsB. set rawAB to rsAlphaBB. set rawWM to rsWMaxB. }
     local rawABR is rawAB.
     if rsAlphaEst  > 0 set rawAB  to max(rsAlphaMin, min(rsAlphaMaxL, rsAlphaFrac*rsAlphaEst)).
     if rsAlphaEstR > 0 set rawABR to max(rsAlphaMin, min(rsAlphaMaxL, rsAlphaFrac*rsAlphaEstR)).
@@ -13788,13 +13803,13 @@ function ReRawSteer {
     if rsAlphaEst > 0 set rawKq to max(rsKqMin, min(rsKqMax, rsAlphaTune/rsAlphaEst)).
 
     // outer loop: angle error -> target rate (braking curve)
-    local rawWr is v(rsWRef(rawEh:x, rawWM, rawTs, rawAB), rsWRef(rawEh:y, rawWM, rawTs, rawAB), wR*rsWRef(rawEh:z, rsWMaxR, rawTs, rawABR)).
+    local rawWr is v(rsWRef(rawEh:x, rawWM, rawTs, rawAB) + rawFF:x, rsWRef(rawEh:y, rawWM, rawTs, rawAB) + rawFF:y, wR*(rsWRef(rawEh:z, rsWMaxR, rawTs, rawABR) + rawFF:z)).
     local rawEW is rawWr - rawWh.
 
     // inner loop: rate error -> input, plus protected integrator (trim)
     local rawEhL is v(max(-rsELin, min(rsELin, rawEh:x)), max(-rsELin, min(rsELin, rawEh:y)), rawEh:z).
-    local rawUp is v(rawKq*(rsKw*rawEW:x + rawKth*rawEhL:x),
-                     rawKq*(rsKw*rawEW:y + rawKth*rawEhL:y),
+    local rawUp is v(rawKq*(rawKw*rawEW:x + rawKth*rawEhL:x),
+                     rawKq*(rawKw*rawEW:y + rawKth*rawEhL:y),
                      rsKwR*rawEW:z) + rsI.
     if abs(rawe:x) < rsIRange and abs(rawUp:x) < 1 set rsI:x to max(-rsIMax, min(rsIMax, rsI:x + rawKi*rawe:x*dt)).
     if abs(rawe:y) < rsIRange and abs(rawUp:y) < 1 set rsI:y to max(-rsIMax, min(rsIMax, rsI:y + rawKi*rawe:y*dt)).
@@ -13899,7 +13914,11 @@ function ReGuidUpdate {
     // --- terminal window ---
     set reTerm to ship:body:atm:sealevelpressure > 0.5 and airspeed < reVTerm and rAlt > reAltEnd.
     if reTerm {
-        if reGActive { set reGActive to false. set landingzone to TgtLandingzone. }
+        if reGActive {
+            LogToFile("ReGuid handover: V " + round(airspeed) + " m/s, alt " + round(altitude/1000,1) + " km, dist to target " + round(reArc(ship:position, TgtLandingzone:position)/1000,1) + " km (aim " + round((reDTermL + reLngUnder)/1000,1) + " km), heading goal lowered " + round(reRelax,1) + " deg").
+            set reGActive to false.
+            set landingzone to TgtLandingzone.
+        }
         ReTermUpdate(dt, reLift).
         return.
     }
@@ -14104,7 +14123,7 @@ function ReGuidUpdate {
                 set reTurnPhi to reSimPhi.
                 set reTurnNeed to need.
                 set rePred to list(reLngO, reLatS, reTeVR).
-                LogToFile("ReGuid TURN (" + reTrig + "): V " + round(vMag) + " m/s, alt " + round(altitude/1000,1) + " km, need " + round(need) + " deg, pred lat " + round(reLatS/1000,1) + " km short, pred lng " + round(reLngO/1000,1) + " km over, roll-out V " + round(reTeVR)).
+                LogToFile("ReGuid TURN (" + reTrig + "): V " + round(vMag) + " m/s, alt " + round(altitude/1000,1) + " km, need " + round(need) + " deg, pred lat " + round(reLatS/1000,1) + " km short, pred lng " + round(reLngO/1000,1) + " km over, roll-out V " + round(reTeVR) + ", AoA " + round(reAoACmd,1) + ", L/D req " + round(reLdvReq,2) + " (max " + round(reLDa(reAoAMinP),2) + ", meas " + round(reLdvM,2) + "), lowered " + round(reRelax,1) + " deg").
             }
         }
         else {
@@ -14113,9 +14132,9 @@ function ReGuidUpdate {
             local tsOk is reTurnSim(vMag, altitude, 90 - vang(upV, vel), need, reSigT, phi0, reVe).   // must finish above reVe (FINAL needs time)
             set reYEnd to reSigT*(yT + reTsY) - reYBias.
             local rNeed is -reSigT*reTsY.                                    // [m] room this turn uses at the planned bank
-            if not tsOk {
-                set reTurnPhi to reEqPhi.
-                if reKRelaxOn { reAddRelax(max(0.5, need - reTsT)*reKRelax, need, false). set reRelaxFl to reRelax. }   // can't finish: end on a lowered heading goal
+            if not tsOk {                                                    // behind schedule: end the turn on a lowered heading goal
+                if reKRelaxOn { reAddRelax(max(0.5, need - reTsT)*reKRelax, need, false). set reRelaxFl to reRelax. }   // bank stays as it is (no toggling)
+                else set reTurnPhi to reEqPhi.
             }
             else if rNeed > 1000 set reTurnPhi to arcsin(max(sin(10), min(sin(reEqPhi), sin(reSimPhi)*rNeed/max(1000, rNeed + reYEnd)))).
         }
@@ -14195,7 +14214,8 @@ function ReGuidUpdate {
         local yE  is py - reSigT*reYBias.                                   // [m]    + = on the +e2 side of the bias line
         local vyD is min(abs(yE)/reFinTp, sqrt(aMx*abs(yE))).               // [m/s]  wanted speed toward the line
         if yE > 0 set vyD to -vyD.
-        set aLat to max(-aMx, min(aMx, (vyD - vy)/reFinTv)).                // [m/s²]
+        local vyP is vy + vdot(reAeroV, e2)*reFinLead.                      // [m/s]  lateral speed predicted over the bank lag
+        set aLat to max(-aMx, min(aMx, (vyD - vyP)/reFinTv)).               // [m/s²]
     }
     local aVec is (e1*(-vy) + e2*vx):normalized * aLat.
     local rightV is vcrs(vel, upV):normalized.
