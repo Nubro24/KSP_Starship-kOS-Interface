@@ -1727,6 +1727,7 @@ set rsTauLagB to 1.0.   // [s]   input-to-effect delay assumed in the bellyflop 
 set rsKFF    to 0.      // [-]   feed-forward of the target's own rotation rate outside the bellyflop (0 = off, as before)
 set rsKFFB   to 1.      // [-]   ... in the bellyflop (1 = follow a moving target without lag)
 set rsFFJump to 3.      // [deg] a target step larger than this is a jump, not motion (no feed-forward)
+set rsTauFF  to 0.4.    // [s]   filter of the measured target rate (smooths the 5 Hz target steps)
 set reYawRollK0 to 1.2.   // [-]   coordination yaw per degree of roll (small)
 set reKYawA     to 0.5.   // [-]   lateral accel per sin(yaw), in g  (smaller = more yaw per demand)
 set reYawMaxT   to 60.    // [deg] max yaw in the bellyflop
@@ -1802,6 +1803,9 @@ set reKRelax    to 0.7.     // [-]    near/turn checks: share of the shortfall g
 set reLngOver   to 0.       // [m]    extra along-track aim past the handover at a 90° turn (0 = never aim past it)
 set reLngUnder  to 1500*Scale^0.7.   // [m] the along-track aim stays this far short of the handover point
 set reSideDb    to 5000.    // [m]    lateral deadband for choosing the turn side
+set reBetaMin   to 2.       // [deg]  a lowered heading goal never rotates the final line closer than this to the ship (no side flip)
+set reKLate     to 1.5.     // [-]    still no turn below k·reVe: start it anyway
+set reQStart    to 0.002.   // [atm]  guidance only starts above this dynamic pressure (no start on burn/RCS/warp accelerations)
 set reNeedRate  to 1.       // [deg/s] how fast the planned turn angle may follow the geometry
 set reKGate     to 1.3.     // [-]    turn checks start below k·(planned turn start speed)
 set reTNear     to 30.      // [s]    ... or this long before the planned turn start
@@ -1888,7 +1892,7 @@ function ReGuidInit {
     set rePred to list(0, 0, 0).  set reAct to list(0, 0, 0).
     set reLatS to 0.  set reLngO to 0.  set reLngOk to false.  set reLatSeen to false.  set reLatPrev to -1e12.
     set reTeT to 0.  set reTePrev to -1.  set reTeXR to 0.  set reTeYR to 0.  set reTeVR to 0.  set reTeXH to 0.
-    set reRelax to 0.  set reSigR to 1.  set reTsT to 0.  set reRelaxFl to 0.  set reCap to 0.  set reVQ to 0.
+    set reRelax to 0.  set reSigR to 1.  set reTsT to 0.  set reRelaxFl to 0.  set reCap to 0.  set reVQ to 0.  set reRelaxRoom to 0.
     set reInit to true.
 }
 
@@ -1965,7 +1969,9 @@ function reTurnSim {      // forward point-mass turn at reAoARetMax, bank rampin
 function reAddRelax {     // move the heading goal by rdD [deg] (+ = lower it toward the current heading, − = give it back); rotates the final line about the target
     parameter rdD, rdNeed, rdPlan.
     set rdD to max(-reRelax, min(rdD, rdNeed)).
+    if not reTurnOn and rdD > 0 set rdD to min(rdD, max(0, reRelaxRoom)).            // never rotate the line past the ship (would flip the turn side)
     if abs(rdD) < 0.001 return.
+    set reRelaxRoom to reRelaxRoom - rdD.
     if reRelax = 0 set reSigR to reSigP.
     local rdTh is -reSigR*rdD.                                                       // [deg] rotation of the final line
     local rdX  is reQX*cos(rdTh) + reQY*sin(rdTh).                                   // keep Q and the HOLD heading fixed in space
@@ -10033,22 +10039,22 @@ Function LaunchSteering {
         set result to heading(myAzimuth + TargetError, 90).
     } 
     else if altitude - LaunchElev < 100 {
-        set result to heading(myAzimuth + TargetError, 89).
+        set result to heading(myAzimuth + TargetError, 88.5).
     } 
     else if altitude - LaunchElev < 1000 {
         if RSS {
-            set targetpitch to 90 - (7.3 * SQRT(max((altitude - 120 - LaunchElev), 0)/1600)).
+            set targetpitch to 89 - (7.3 * SQRT(max((altitude - 120 - LaunchElev), 0)/1600)).
         }
         else if KSRSS {
             if RESCALE {
-                set targetpitch to 90 - (8.375 * SQRT(max((altitude - 120 - LaunchElev), 0)/1700)).
+                set targetpitch to 89 - (8.375 * SQRT(max((altitude - 120 - LaunchElev), 0)/1700)).
             }
             else {
-                set targetpitch to 90 - (9.625 * SQRT(max((altitude - 120 - LaunchElev), 0)/1700)).
+                set targetpitch to 89 - (9.625 * SQRT(max((altitude - 120 - LaunchElev), 0)/1700)).
             }
         }
         else {
-            set targetpitch to 90 - (10 * SQRT(max((altitude - 120 - LaunchElev), 0)/1650)).
+            set targetpitch to 89 - (10 * SQRT(max((altitude - 120 - LaunchElev), 0)/1650)).
         }
         set result to lookdirup(heading(myAzimuth + 3 * TargetError, targetpitch):vector, LaunchRollVector).
     } 
@@ -13257,6 +13263,7 @@ function ReEntryAndLand {
 
         LngLatError().
 
+        wait until alt:radar < ship:body:atm:height * 1.1.
         set ReentryVector to ReEntrySteering().
         when alt:radar < ship:body:atm:height * 1.1 then {
             ReRawSteerInit().
@@ -13776,7 +13783,8 @@ function ReRawSteer {
     local rawtT is tgt:topvector.
     local rawTA is max(vang(rawtF, rsTgtF), vang(rawtT, rsTgtT)).
     if rawTA > 0.001 {
-        if rawTA < rsFFJump and now - rsTgtTm < 1 set rsTgtW to v(vdot(rawtF - rsTgtF, rawTp), vdot(rawtF - rsTgtF, rawSt), vdot(rawtT - rsTgtT, rawSt))*(57.3/max(rsPeriod, now - rsTgtTm)).
+        local rawTDt is max(rsPeriod, now - rsTgtTm).
+        if rawTA < rsFFJump and now - rsTgtTm < 1 set rsTgtW to rsTgtW + (v(vdot(rawtF - rsTgtF, rawTp), vdot(rawtF - rsTgtF, rawSt), vdot(rawtT - rsTgtT, rawSt))*(57.3/rawTDt) - rsTgtW)*min(1, rawTDt/(rsTauFF + rawTDt)).
         else set rsTgtW to v(0,0,0).
         set rsTgtF to rawtF.  set rsTgtT to rawtT.  set rsTgtTm to now.
     }
@@ -13925,14 +13933,18 @@ function ReGuidUpdate {
 
     // --- path window ---
     local mustEnd is airspeed < reVEnd or rAlt < reAltEnd or not ship:body:atm:exists.
-    local canStart is reLift > reLMin.
+    local canStart is reLift > reLMin and ship:q > reQStart and altitude < body:atm:height.   // real aero lift only
     local active is not mustEnd and (reGActive or canStart).
     if not active {
         if reGActive { set reGActive to false. set landingzone to TgtLandingzone. }
         return.
     }
     if not reGActive {
+        local aKeep is reAeroV.
+        ReGuidInit().                                                        // fresh state at every start: nothing from burn, coast or warp is kept
+        set reAeroV to aKeep.
         set reGActive to true.
+        LogToFile("ReGuid start: V " + round(airspeed) + " m/s, alt " + round(altitude/1000,1) + " km, q " + round(ship:q*101.325,2) + " kPa").
         set landingzone to TgtLandingzone.
         set reE1Path to vxcl(upV, TgtLandingzone:position - ship:position):normalized.
     }
@@ -14018,10 +14030,11 @@ function ReGuidUpdate {
 
     // --- turn side: the side of the final line the ship is on (latched near the turn) ---
     if not reQSet { set reQPsi to psiNow. set reQSet to true. }
-    if useHAC and not reTurnOn and not reNear {
+    if useHAC and not reTurnOn and not reNear and reRelax = 0 {               // side is locked while the heading goal is lowered
         if yT > reSideDb set reSigP to 1.
         else if yT < -reSideDb set reSigP to -1.
     }
+    set reRelaxRoom to arctan2(reSigP*yT, -xT) - max(reBetaMin, arcsin(min(1, 2*reSideDb/max(1, dTgt)))).   // [deg] how much further the line may rotate toward the ship
     local uTurn is (e1*(-vy) + e2*vx):normalized*reSigP.                  // lateral direction of the turn
     local phi0 is phiMeas.                                                // [deg] current bank toward the turn side
     if vdot(sideD, uTurn) < 0 set phi0 to -phiMeas.
@@ -14043,6 +14056,7 @@ function ReGuidUpdate {
         set reVe to reVTerm*reKVe.
         set reDTermL to max(reDTermMin, reKTerm*max(0, reHeq(reVTerm, 1, aMid) - (altitude - rAlt) - FlipAltitude)*min(1/tan(reGamMinT), reLDa(reAoAMinT))).
         local eEq is 0.5*vMag^2 + gMag*reHeq(vMag, 1, aMid).
+        if useHAC and not reTurnOn and not reFinal and vMag < reKLate*reVe { set reNear to true. set reTrig to "late". }   // never stay in HOLD down to the bellyflop
         if not useHAC or reFinal {
             set reFNow to reFInt(reVTerm, vMag, 10, aMid) + (eNow - eEq)/den.
         }
@@ -14104,6 +14118,7 @@ function ReGuidUpdate {
             set reLngO to (xT + reTeXH) - xH.                                // [m] + = ends beyond the along-track aim point
             set reYEnd to reLatS - reYBias.
             set reLngOk to teOk.
+            if need <= reFinHdg set reTrig to "none".                         // already (nearly) on the final heading: nothing to turn
             if teOk {
                 if reLatS > reLatBand set reLatSeen to true.
                 if reLatS <= reLatBand and reLatS >= -reLatBand and reLngO >= -reLngTol set reTrig to "win".
@@ -14112,8 +14127,8 @@ function ReGuidUpdate {
             }
             else {
                 if reTeT < reTePrev - 0.5 {                                 // turn can't finish and it only gets worse
-                    if reKRelaxOn { reAddRelax(max(0.5, need - reTeT)*reKRelax, need, false). set reRelaxFl to reRelax. }
-                    else set reTrig to "crit".
+                    if reKRelaxOn and reRelaxRoom > 0.1 { reAddRelax(max(0.5, need - reTeT)*reKRelax, need, false). set reRelaxFl to reRelax. }
+                    else set reTrig to "crit".                              // can't lower the goal further: turn now, as much as possible
                 }
                 set reTePrev to reTeT.
             }

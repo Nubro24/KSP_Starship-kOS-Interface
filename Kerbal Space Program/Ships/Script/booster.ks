@@ -3600,7 +3600,7 @@ FUNCTION SteeringCorrections {
 
             if alt:radar < 8000 and not downToThree {
                 set CorrFactor to OldCorrFactor - min(0.2,max(-45,vAng(TheTowerHeadingVector,ApproachVector) - 90)/360).
-                set LngCtrlPID:setpoint to CorrFactor * groundspeed.
+                set LngCtrlPID:setpoint to CorrFactor * groundspeed + (airspeed-280)/8.
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
@@ -3755,7 +3755,9 @@ function CatchGuidance {
         if not cgBraking and aReq >= cgBrakeK*aDes set cgBraking to true.
         local aZnet is aCoast.
         if dz <= cgDzHold {
-            set aZnet to (vTz - vz)/cgTauVz.
+            local aEnd is 0.
+            if vz < vTz set aEnd to (vz^2 - vTz^2)/(2*max(dz, cgDzHold)).
+            set aZnet to max((vTz - vz)/cgTauVz, aEnd).
             set cgTerminal to true.
         } else if cgBraking set aZnet to max(aReq, aCoast).
 
@@ -3779,7 +3781,7 @@ function CatchGuidance {
 
             local aAlong is 0.
             if D < cgDLin or vc <= 0 {
-                set aAlong to (D/tauP - vc)/tauVh. 
+                set aAlong to -vcP/tauP + (D/tauP - vc)/tauVh.
             } else if cgHBrakeL {
                 set aAlong to -aNeed. 
             } else {
