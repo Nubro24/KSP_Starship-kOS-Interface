@@ -1806,6 +1806,8 @@ set reSideDb    to 5000.    // [m]    lateral deadband for choosing the turn sid
 set reBetaMin   to 2.       // [deg]  a lowered heading goal never rotates the final line closer than this to the ship (no side flip)
 set reKLate     to 1.5.     // [-]    still no turn below k·reVe: start it anyway
 set reQStart    to 0.002.   // [atm]  guidance only starts above this dynamic pressure (no start on burn/RCS/warp accelerations)
+set reKVsCap    to 0.97.    // [-]    plan turn start speed ≥ k·V = "turn would have to start now": HOLD then aims its energy at the whole remaining flight
+set reHoldTh    to 30.      // [s]    HOLD heading time constant toward Q (larger = calmer bank, slower heading)
 set reNeedRate  to 1.       // [deg/s] how fast the planned turn angle may follow the geometry
 set reKGate     to 1.3.     // [-]    turn checks start below k·(planned turn start speed)
 set reTNear     to 30.      // [s]    ... or this long before the planned turn start
@@ -1892,7 +1894,7 @@ function ReGuidInit {
     set rePred to list(0, 0, 0).  set reAct to list(0, 0, 0).
     set reLatS to 0.  set reLngO to 0.  set reLngOk to false.  set reLatSeen to false.  set reLatPrev to -1e12.
     set reTeT to 0.  set reTePrev to -1.  set reTeXR to 0.  set reTeYR to 0.  set reTeVR to 0.  set reTeXH to 0.
-    set reRelax to 0.  set reSigR to 1.  set reTsT to 0.  set reRelaxFl to 0.  set reCap to 0.  set reVQ to 0.  set reRelaxRoom to 0.
+    set reRelax to 0.  set reSigR to 1.  set reTsT to 0.  set reRelaxFl to 0.  set reCap to 0.  set reVQ to 0.  set reRelaxRoom to 0.  set reFTot to 0.  set reSTail to 0.
     set reInit to true.
 }
 
@@ -10035,10 +10037,10 @@ Function LaunchSteering {
         }
     }
 
-    if altitude - LaunchElev < 50*Scale {
+    if alt:radar < 90*Scale {
         set result to heading(myAzimuth + TargetError, 90).
     } 
-    else if altitude - LaunchElev < 100 {
+    else if altitude - LaunchElev < 120*Scale {
         set result to heading(myAzimuth + TargetError, 88.5).
     } 
     else if altitude - LaunchElev < 1000 {
@@ -13524,7 +13526,9 @@ function ReEntrySteering {
         print "IPU left: " + OPCODESLEFT  + "/" + config:ipu.
         print "Range Err: " + round(reRangeErr/1000,1) + " km   LDv req/meas: " + round(reLdvReq,2) + " / " + round(reLdvM,2) + "   eps " + round(reEps,3).
         print "AoA des/now: " + round(DesiredAoA,1) + " / " + round(currentAoA,1) + "   Bank: " + round(yawctrl,1) + "  (eff " + round(reDbgPhiM) + ", kPhi " + round(reKPhi,2) + ")".
-        print "Turn: need " + round(max(0, reNeed)) + "  Vs " + round(reVs) + "  dQ " + round(reDbgDQ/1000,1) + " km  arc " + round(reSTurn/1000) + " km".
+        local eTo is "Q".
+        if reVs >= reKVsCap*airspeed set eTo to "end".
+        print "Turn: need " + round(max(0, reNeed)) + "  Vs " + round(reVs) + "  dQ " + round(reDbgDQ/1000,1) + " km  arc " + round(reSTurn/1000) + " km  energy to " + eTo + ".".
         print "Turn now -> lat " + round(reLatS/1000,1) + " km short, lng " + round(reLngO/1000,1) + " km over, hdg " + round(reTeT) + ", ok " + reLngOk.
         print "Turn bank plan/now/max: " + round(reSimPhi) + " / " + round(reTurnPhi) + " / " + round(reEqPhi).
         print "Heading goal lowered: " + round(reRelax,1) + " deg (kept " + round(reRelaxFl,1) + ")   can turn " + round(reCap) + " deg from " + round(reVQ) + " m/s at Q".
@@ -14024,7 +14028,10 @@ function ReGuidUpdate {
     // --- energy bookkeeping ---
     local den  is max(gMag*reGFl, gMag - (vMag + reEqRot)^2/reEqR).        // [m/s²] weight not carried by the orbit speed
     local eNow is 0.5*vMag^2 + gMag*altitude.                             // [J/kg]
-    if reELast > 0 set reFNow to reFNow - (reELast - eNow)/den.           // F = ∫dE/(g - u²/R), flown part removed
+    if reELast > 0 {                                                      // F = ∫dE/(g - u²/R), flown part removed
+        set reFNow to reFNow - (reELast - eNow)/den.
+        set reFTot to reFTot - (reELast - eNow)/den.
+    }
     set reELast to eNow.
     local aMid is 0.5*(reAoAMinP + reAoAMaxP).
 
@@ -14091,6 +14098,8 @@ function ReGuidUpdate {
             set reQPsi to arctan2(reQY - yT, reQX - xT).
             set reQN to reQN + 1.
             set reFNow to reFInt(reVs, vMag, 8, aMid) + (eNow - eEq)/den.
+            set reFTot to reFInt(reVTerm, vMag, 10, aMid) + (eNow - eEq)/den.  // [m] F down to the handover
+            set reSTail to reSTurn + reLFin.                                    // [m] path after Q: turn + final glide
             // heading goal, recalculated every plan: best glide (max L/D) to Q -> speed there -> heading the turn can still fly down to reVe
             if reKRelaxOn and reQN >= 5 {
                 local sQ is max(1000, (reQX - xT)*cos(reQPsi) + (reQY - yT)*sin(reQPsi)).          // [m] distance to Q
@@ -14167,6 +14176,7 @@ function ReGuidUpdate {
     local ry is py + L1*sin(reQPsi + psiOff).
     local sTg is max(1000, (reQX - xT)*cos(reQPsi) + (reQY - yT)*sin(reQPsi)).   // [m] HOLD: along-track to Q
     local isTurn is false.
+    local fSel is reFNow.
     if not useHAC or reFinal {
         local yL is 0.
         if not useHAC { set reMode to "STRAIGHT". set sTg to max(1000, dTgt + xH). }
@@ -14180,6 +14190,10 @@ function ReGuidUpdate {
     else if reTurnOn { set reMode to "TURN". set isTurn to true. }
     else {
         set reMode to "HOLD".
+        if reVs >= reKVsCap*vMag {                                          // plan capacity-limited: the energy to Q is ~0 (would pin AoA at the minimum)
+            set sTg to sTg + reSTail.                                       // -> aim the energy at the whole remaining flight instead
+            set fSel to reFTot.
+        }
         if reNear and reLngOk {                                             // near the turn: correct the predicted along-track miss
             local kFb is reKLngFb.
             if reLngO > 0 set kFb to reKLngFbO.                             // predicted overshoot: brake harder
@@ -14188,7 +14202,7 @@ function ReGuidUpdate {
     }
 
     // --- energy: vertical L/D that lands the energy at the handover, plus damping (AoA only) ---
-    local fUse  is max(1, reFNow).
+    local fUse  is max(1, fSel).
     local ldReq is sTg/fUse.                                             // [-]
     local dRq   is den/ldReq.                                            // [m/s²] equilibrium drag at that L/D
     set reRangeErr to ldvM*fUse - sTg.                                   // [m] + = long at the current vertical L/D
@@ -14222,6 +14236,7 @@ function ReGuidUpdate {
     local dRL is max(1, sqrt(dx^2 + dy^2)).
     local sinEta is (vx*dy - vy*dx)/(reVh*dRL).
     local aLat is 2*reVh^2/max(L1, dRL)*sinEta.
+    if reMode = "HOLD" set aLat to reVh*arcsin(max(-1, min(1, sinEta)))/(57.2958*reHoldTh).   // [m/s²] heading toward Q with time constant reHoldTh (no bang-bang at high speed)
     if isTurn set aLat to reSigT*max(reLift, 0.1)*sin(reTurnPhi).
     else if useHAC and reFinal {
         // FINAL: lateral speed toward the bias line, limited so it can always be stopped -> no bank limit cycle
