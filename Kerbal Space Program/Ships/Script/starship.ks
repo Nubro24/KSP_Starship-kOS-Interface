@@ -10035,7 +10035,7 @@ Function LaunchSteering {
         }
     }
 
-    if altitude - LaunchElev < 42*Scale {
+    if altitude - LaunchElev < 50*Scale {
         set result to heading(myAzimuth + TargetError, 90).
     } 
     else if altitude - LaunchElev < 100 {

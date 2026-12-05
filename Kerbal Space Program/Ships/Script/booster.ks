@@ -1279,18 +1279,18 @@ set cgTauVz         to 1.2.
 set cgTauVh         to 3.2.
 set cgTauVhEnd      to 2.4.
 set cgTauVhRamp     to 5.
-set cgDLin          to 1.5*Scale.
+set cgDLin          to 0.5*Scale.
 set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
 set cgTiltMax       to 32.
 set cgTiltMin       to 24.
 set cgEndHeight     to 2.4*Scale.
-set cgHBrakeFrac    to 0.6.
+set cgHBrakeFrac    to 0.5.
 set cgHLead         to 1.5.
 set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
-else set cgVGateDes to 69 * (Scale*0.6 + 0.04).
+else set cgVGateDes to 69 * (Scale*0.65 - 0.04).
 set cgDistGainH     to 0.05.
 set cgActive        to false.
 set cgTgo           to 0.
@@ -1447,8 +1447,10 @@ on ag9 {
 } 
 
 on ag8 {
-    if not BoostBackComplete set HSRJet to false.
-    set message0:text to message0:text + "  <size=10>NoHSRjet</size>".
+    if not BoostBackComplete and RSS {
+        set HSRJet to false.
+        set message0:text to message0:text + "  <size=10>NoHSRjet</size>".
+    }
     return true.
 } 
 
