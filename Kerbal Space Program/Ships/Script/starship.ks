@@ -10037,7 +10037,7 @@ Function LaunchSteering {
         }
     }
 
-    if alt:radar < 90*Scale {
+    if alt:radar < 80*Scale {
         set result to heading(myAzimuth + TargetError, 90).
     } 
     else if altitude - LaunchElev < 120*Scale {

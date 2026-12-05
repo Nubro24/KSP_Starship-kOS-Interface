@@ -1277,9 +1277,9 @@ set cgTgoMin        to 2.
 set cgLead          to 1.24.
 set cgTauVz         to 1.2.
 set cgTauVh         to 3.2.
-set cgTauVhEnd      to 2.4.
-set cgTauVhRamp     to 5.
-set cgDLin          to 0.5*Scale.
+set cgTauVhEnd      to 1.2.
+set cgTauVhRamp     to 7.
+set cgDLin          to 0.25*Scale.
 set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
@@ -3515,8 +3515,8 @@ function Boostback {
 
 
     function ClosingAngle {
-        set EarlyAngle to (5/(1+constant:e^(-2.5*((RadarRatio) - 4.5)))) + 3.
-        set MidAngle to (4/(1+constant:e^(-7*((RadarRatio) - 2.4)))) + 3.
+        set EarlyAngle to (5/(1+constant:e^(-2.5*((RadarRatio) - 4.6)))) + 3.
+        set MidAngle to (4/(1+constant:e^(-7*((RadarRatio) - 2.6)))) + 3.
         set LateAngle to (1.5/(1+constant:e^(-10*((RadarRatio) - 0.4)))).
 
         set angle to LateAngle*MidAngle*EarlyAngle.
@@ -3600,7 +3600,7 @@ FUNCTION SteeringCorrections {
             
             set DragDecel to ((airspeed^2)/9000) * min(1,305/airspeed).
 
-            if alt:radar < 8000 and not downToThree {
+            if alt:radar < 10000 and not downToThree {
                 set CorrFactor to OldCorrFactor - min(0.2,max(-45,vAng(TheTowerHeadingVector,ApproachVector) - 90)/360).
                 set LngCtrlPID:setpoint to CorrFactor * groundspeed + (airspeed-280)/8.
             }
