@@ -112,7 +112,7 @@ set HideGUI to false.
 set showTelemetry to true.
 set LSCoords to ("0,0").
 set SBTO to false.              // Single Burn To Orbit
-set InsertionPlanned to true.
+set InsertionPlanned to false.
 if homeconnection:isconnected if exists("0:/settings.json") {
     set L to readjson("0:/settings.json").
     if L:haskey("InsertionPlanned") {
@@ -1695,7 +1695,7 @@ set reDTermMin     to 1000*Scale.
 //-------------  Reentry Steering Controller ---------------------
 
 set rsWMax   to 6/Scale.      // [deg/s]   max pitch/yaw rate
-set rsWMaxR  to 2.4/Scale^0.5.      // [deg/s]   max roll rate
+set rsWMaxR  to 2/Scale^0.5.      // [deg/s]   max roll rate
 set rsAlphaB to 0.85/Scale^2.    // [deg/s²]  usable braking acceleration (braking curve)
 set rsKth to 0.06*Scale^0.3.    // [1/deg] direct angle stiffness outside the bellyflop
 set rsTs  to 6.       // [s]       settling time near the target
@@ -1712,7 +1712,7 @@ set rsTauA   to 0.1.    // [s] filter on the angular acceleration
 set rsPeriod to 0.04.   // [s] multiple of the physics tick
 set rsTsB     to 5.           // [s]       settling time in the bellyflop 
 set rsAlphaBB to 1.2/Scale^2.   // [deg/s²]  braking acceleration in the bellyflop
-set rsWMaxB   to 6/Scale.     // [deg/s]   max rate in the bellyflop
+set rsWMaxB   to 5/Scale.     // [deg/s]   max rate in the bellyflop
 set rsKqMax   to 1.   // [-]       max gain increase at low dynamic pressure
 set rsIRange  to 12.     // [deg]     integrator only below this error
 set rsIMax    to 0.8.    // [-]       max trim input
@@ -1722,19 +1722,15 @@ set rsRollRange to 42.  // [deg] roll position control only below this pointing 
 set rsTauW to 0.1.      // [s]   body-rate filter
 set rsKthB to 0.09.    // [1/deg]     direct stiffness in the bellyflop
 set rsKiB  to 0.012.    // [1/(deg·s)] trim integrator in the bellyflop
-set rsKwB    to 0.3.    // [1/(deg/s)] rate loop pitch/yaw in the bellyflop (more damping than rsKw)
-set rsTauLagB to 1.0.   // [s]   input-to-effect delay assumed in the bellyflop (prediction horizon)
-set rsKFF    to 0.      // [-]   feed-forward of the target's own rotation rate outside the bellyflop (0 = off, as before)
-set rsKFFB   to 1.      // [-]   ... in the bellyflop (1 = follow a moving target without lag)
+set rsKwB    to 0.32.    // [1/(deg/s)] rate loop pitch/yaw in the bellyflop (more damping than rsKw)
+set rsTauLagB to 0.65.   // [s]   input-to-effect delay assumed in the bellyflop (prediction horizon)
+set rsKFF    to 0.1.      // [-]   feed-forward of the target's own rotation rate outside the bellyflop (0 = off)
+set rsKFFB   to 0.9.      // [-]   ... in the bellyflop (1 = follow a moving target without lag)
 set rsFFJump to 3.      // [deg] a target step larger than this is a jump, not motion (no feed-forward)
 set rsTauFF  to 0.4.    // [s]   filter of the measured target rate (smooths the 5 Hz target steps)
-set reYawRollK0 to 1.2.   // [-]   coordination yaw per degree of roll (small)
-set reKYawA     to 0.5.   // [-]   lateral accel per sin(yaw), in g  (smaller = more yaw per demand)
-set reYawMaxT   to 60.    // [deg] max yaw in the bellyflop
-set rsAlphaFrac to 0.4.    // [-] use half the measured authority for braking (margin)
+set rsAlphaFrac to 0.45.    // [-] use this fraction of the measured authority for braking (margin)
 set rsAlphaMin  to 0.1.    // [deg/s²]
 set rsAlphaMaxL to 5.      // [deg/s²]x
-set reFrameBlend to 8.
 set rsPeriod to 0.04.   // [s] raw steering update interval (25 Hz)
 set rsSgnP  to 1.
 set rsSgnY  to 1.
@@ -1767,47 +1763,45 @@ function ReRawSteerInit {
 
 //-------------  Reentry Guidance ---------------------
 // --- limits / vehicle ---
-set rePhiMaxP   to 26.      // [deg]  max bank before the turn (path shaping only, no energy banks)
-set reYawMaxB   to 72.      // [deg]  max yaw (bank) command
-set rePhiMaxH   to 72.      // [deg]  max effective bank in TURN/FINAL
+set rePhiMaxP   to 30.      // [deg]  max bank before the turn (path shaping only, no energy banks)
+set reYawMaxB   to 75.      // [deg]  max yaw (bank) command
+set rePhiMaxH   to 75.      // [deg]  max effective bank in TURN/FINAL
 set reAoARetMax to 66.      // [deg]  AoA flown in the turn (= max AoA at full bank)
 set reAoAMinP   to 50.      // [deg]  lowest AoA on the path
 set reAoAMaxP   to 80.      // [deg]  highest AoA on the path
 set reAoARate   to 4.       // [deg/s] AoA command rate limit
-set reBankRate  to 6.       // [deg/s] bank (yaw) command rate limit
+set reBankRate  to 5.       // [deg/s] bank (yaw) command rate limit
 set reTauAtt    to 4.       // [s]    attitude lag (turn lead, kPhi learning)
 set reTauKPhi   to 15.      // [s]    kPhi learning time constant
-set reKPhiRate  to 1.5.     // [deg/s] learn kPhi only while the yaw command changes slower than this
+set reKPhiRate  to 2.       // [deg/s] learn kPhi only while the yaw command changes slower than this
 set reKPhiMin   to 0.5.
 set reKPhiMax   to 1.2.
-set reYawSign   to 1.
-set reApprSign  to 1.
 set reKEq       to 1.0.     // [-]    keep enough vertical lift for equilibrium glide before the turn
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 set reTL1       to 12.      // [s]    L1 = V·T
 set reKL1T      to 0.5.     // [-]    STRAIGHT mode (no tower heading): L1 ≤ k·(distance to target)
 // --- turn ---
-set reKTrig     to 0.95.    // [-]    turn planned/triggered at sin(φ) = k·sin(φ_max)  (rest = reserve)
-set reKTurnL    to 1.0.     // [-]    lift factor of the turn model (lower = wider turn planned = more lateral room)
+set reKTrig     to 0.9.    // [-]    turn planned/triggered at sin(φ) = k·sin(φ_max)  (rest = reserve)
+set reKTurnL    to 0.9.     // [-]    lift factor of the turn model (lower = wider turn planned = more lateral room)
 set reFinHdg    to 5.       // [deg]  TURN ends (FINAL) below this remaining heading change
 set reKVe       to 1.15.    // [-]    turn should end at k·reVTerm
 set reYBias     to 1000*Scale^0.7.    // [m] TURN bank control aims to roll out this far short of the final line
 set reLatBand   to 2000*Scale^0.7.    // [m] start the turn when a turn-now would roll out at most this far short of the line
 set reLngTol    to 1000*Scale^0.7.    // [m] ... and would end no more than this short of the along-track aim point
 set reKLngFb    to 1.0.     // [-]    near the turn, AoA also corrects the predicted along-track miss of a turn-now (predicted short)
-set reKLngFbO   to 3.0.     // [-]    ... same for a predicted overshoot (stronger: overshoot is the worst case)
+set reKLngFbO   to 3.0.     // [-]    ... same for a predicted overshoot
 set reKRelaxOn  to true.    // [-]    if the full turn can't be flown: lower the heading goal (bellyflop aligns the rest)
-set reKCap      to 0.9.     // [-]    plan: heading goal ≤ k·(heading the turn can still fly after the best glide to Q), recalculated every plan
-set reRelaxRate to 1.       // [deg/s] how fast the plan may move the lowered heading goal (both ways)
-set reKRelax    to 0.7.     // [-]    near/turn checks: share of the shortfall given up when a turn-now can't finish (this part stays)
-set reLngOver   to 0.       // [m]    extra along-track aim past the handover at a 90° turn (0 = never aim past it)
+set reKCap      to 0.7.     // [-]    plan: heading goal ≤ k·(heading the turn can still fly after the best glide to Q), recalculated every plan
+set reRelaxRate to 1.       // [deg/s] how fast the plan may move the lowered heading goal
+set reKRelax    to 0.7.     // [-]    near/turn checks: share of the shortfall given up when a turn-now can't finish
+set reLngOver   to 200.     // [m]    extra along-track aim past the handover at a 90° turn (0 = never aim past it)
 set reLngUnder  to 1500*Scale^0.7.   // [m] the along-track aim stays this far short of the handover point
 set reSideDb    to 5000.    // [m]    lateral deadband for choosing the turn side
-set reBetaMin   to 2.       // [deg]  a lowered heading goal never rotates the final line closer than this to the ship (no side flip)
+set reBetaMin   to 4.       // [deg]  a lowered heading goal never rotates the final line closer than this to the ship
 set reKLate     to 1.5.     // [-]    still no turn below k·reVe: start it anyway
 set reQStart    to 0.002.   // [atm]  guidance only starts above this dynamic pressure (no start on burn/RCS/warp accelerations)
 set reKVsCap    to 0.97.    // [-]    plan turn start speed ≥ k·V = "turn would have to start now": HOLD then aims its energy at the whole remaining flight
-set reHoldTh    to 30.      // [s]    HOLD heading time constant toward Q (larger = calmer bank, slower heading)
+set reHoldTh    to 32.      // [s]    HOLD heading time constant toward Q (larger = calmer bank, slower heading)
 set reNeedRate  to 1.       // [deg/s] how fast the planned turn angle may follow the geometry
 set reKGate     to 1.3.     // [-]    turn checks start below k·(planned turn start speed)
 set reTNear     to 30.      // [s]    ... or this long before the planned turn start
@@ -1819,12 +1813,12 @@ set reZeta      to 0.7.     // [-]    phugoid damping ratio (via sink rate)
 set reKClamp    to 0.3.     // [-]    max share of the required L/D the damping terms may change
 set reTauAero   to 5.       // [s]    filter of the axial/normal force ratio
 // --- after the turn (FINAL) ---
-set reFinPhi    to 30.      // [deg]  max bank in FINAL
+set reFinPhi    to 60.      // [deg]  max bank in FINAL
 set reFinTv     to 10.      // [s]    FINAL lateral-speed loop time constant (≥ ~1.5× the bank response lag)
 set reFinTp     to 20.      // [s]    FINAL position loop time constant (≈ 2·reFinTv for ζ ≈ 0.7)
 set reFinLead   to 4.       // [s]    FINAL: lateral speed predicted this far ahead from the measured lateral accel (bank lag)
 set reSpPeriod  to 1.       // [s]    plan / turn-check interval
-// --- windows / terminal (unchanged) ---
+// --- windows / terminal ---
 set reLMin      to 1.       // [m/s²] min lift to run
 set reVEnd      to 340.
 set reAltEnd    to 750.
@@ -1841,8 +1835,11 @@ set reKpV       to 0.5.     // [deg/(m/s)] speed feedback
 set reKiV       to 0.05.    // [deg/m]     trim learning
 set reAoARateT  to 2.       // [deg/s] AoA rate in the bellyflop
 set reRollMaxT  to 5.       // [deg] max belly roll in the bellyflop
+set reYawRollK0 to 1.2.     // [-]   coordination yaw per degree of roll
+set reKYawA     to 0.5.     // [-]   lateral accel per sin(yaw), in g  (smaller = more yaw per demand)
+set reYawMaxT   to 80.      // [deg] max yaw in the bellyflop
+set reFrameBlend to 8.
 set reRollRate  to 2.       // [deg/s] roll command rate
-set reRollSign  to 1.       // [-]  flip if the ship rolls AWAY from the aim point
 set reSteerTau  to 1.0.     // [s]  target filter
 set reSteerLead to 0.5.     // [s]  bellyflop: build the target on the velocity predicted this far ahead (cancels the filter lag of the turning path)
 set reTerm      to false.
@@ -9656,9 +9653,17 @@ function Launch {
                     sendMessage(Processor(volume("Booster")), "Boostback").
                 }
                 if defined HSR {
-                    if ShipType:contains("Block3") {
+                    if ShipType:contains("Block3") and Vaccount = 3 {
                         if VACEngines[1]:hassuffix("Activate") VACEngines[1]:activate.
                         if VACEngines[2]:hassuffix("Activate") VACEngines[2]:activate.
+                        if SLEngines[0]:hassuffix("Activate") {
+                            SLEngines[0]:activate.
+                            SLEngines[0]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
+                        }
+                    }
+                    else if ShipType:contains("Block3") and Vaccount = 6 {
+                        if VACEngines[5]:hassuffix("Activate") VACEngines[5]:activate.
+                        if VACEngines[4]:hassuffix("Activate") VACEngines[4]:activate.
                         if SLEngines[0]:hassuffix("Activate") {
                             SLEngines[0]:activate.
                             SLEngines[0]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
@@ -9757,7 +9762,7 @@ function Launch {
                     set HotStageTime to time:seconds + 0.2.
                 }
                 when time:seconds > HotStageTime + 0.16 then {
-                    if BoosterType:contains("Block3") {
+                    if BoosterType:contains("Block3") and Vaccount = 3 {
                         if SLEngines[1]:hassuffix("Activate") {
                             SLEngines[1]:activate.
                             SLEngines[1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
@@ -9768,7 +9773,21 @@ function Launch {
                         } 
                         if VACEngines[0]:hassuffix("Activate") VACEngines[0]:activate.
                     }
-                    set quickengine2:pressed to true.
+                    else if BoosterType:contains("Block3") and Vaccount = 6 {
+                        if SLEngines[1]:hassuffix("Activate") {
+                            SLEngines[1]:activate.
+                            SLEngines[1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
+                        } 
+                        if SLEngines[2]:hassuffix("Activate") {
+                            SLEngines[2]:activate.
+                            SLEngines[2]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
+                        } 
+                        if VACEngines[0]:hassuffix("Activate") VACEngines[0]:activate.
+                        if VACEngines[1]:hassuffix("Activate") VACEngines[1]:activate.
+                        if VACEngines[2]:hassuffix("Activate") VACEngines[2]:activate.
+                        if VACEngines[3]:hassuffix("Activate") VACEngines[3]:activate.
+                    } 
+                    else set quickengine2:pressed to true.
                 }
                 when time:seconds > HotStageTime + 0.4 then {
                     set tgtThro to LaunchThrottle().
@@ -10444,8 +10463,8 @@ function InsertionBurn {
 
     set InsertBurnComplete to false.
     set config:ipu to CPUSPEED.
-    set mST to steeringManager:maxstoppingtime.
-    if ShipType:contains("Block1") set steeringManager:maxstoppingtime to mST/2.
+    local mST is steeringManager:maxstoppingtime.
+    set steeringManager:maxstoppingtime to mST/2.
 
     if periapsis > body:atm:height and apoapsis - periapsis < OrbitPrecision {
         LogToFile("Insertion Burn skipped, orbit already within precision").
@@ -10568,7 +10587,7 @@ function InsertionBurn {
     unlock InsBurnAccel.
     unlock InsMaxAccel.
     rcs off.
-    if ShipType:contains("Block1") set steeringManager:maxstoppingtime to mST.
+    set steeringManager:maxstoppingtime to mST.
     if InsDone LogToFile("Insertion Burn complete: " + round(apoapsis/1000, 1) + "km x " + round(periapsis/1000, 1) + "km").
     else LogToFile("Insertion Burn NOT completed (Engine failures / Abort)").
     set InsertBurnComplete to true.
@@ -13265,9 +13284,8 @@ function ReEntryAndLand {
 
         LngLatError().
 
-        wait until alt:radar < ship:body:atm:height * 1.1.
-        set ReentryVector to ReEntrySteering().
         when alt:radar < ship:body:atm:height * 1.1 then {
+            set ReentryVector to ReEntrySteering().
             ReRawSteerInit().
             when true then { if rsActive ReRawSteer(result). return rsActive. }
         }
@@ -13349,7 +13367,7 @@ function ReEntryAndLand {
         if ship:body:atm:sealevelpressure > 0.5 {
             until RadarAlt < FlipAltitude or altitude - AvailableLandingSpots[4] < FlipAltitude or cancelconfirmed and not ClosingIsRunning or vAng(facing:forevector,up:vector) < 45 and RadarAlt < 2*FlipAltitude {
                 ReEntryData().
-                if time:seconds > TimeSinceLastSteering + 0.2 set ReentryVector to ReEntrySteering().
+                if time:seconds > TimeSinceLastSteering + 0.2 and alt:radar < ship:body:atm:height * 1.1 set ReentryVector to ReEntrySteering().
                 wait 0.02.
             }
             LogToFile("Radar Altimeter < " + round(FlipAltitude) + " (" + round(RadarAlt) + "), starting Landing Procedure").
@@ -13410,7 +13428,7 @@ function ReEntryAndLand {
 
             until vxcl(up:vector, ship:position - landingzone:position):mag < CancelDist + 500 + 3 * groundspeed or cancelconfirmed and not ClosingIsRunning {
                 ReEntryData().
-                if time:seconds > TimeSinceLastSteering + 0.2 set ReentryVector to ReEntrySteering().
+                if time:seconds > TimeSinceLastSteering + 0.2 and alt:radar < ship:body:atm:height * 1.1 set ReentryVector to ReEntrySteering().
                 wait 0.02.
             }
 
@@ -13857,7 +13875,7 @@ function ReTermUpdate {
     if reE1Term:mag < 0.5 {
         local upT is (landingzone:position - body:position):normalized.
         local nT2  is vxcl(upT, latlng(90,0):position - landingzone:position):normalized.
-        if dbactive set reE1Term to vxcl(upV, nT2*cos(reApprHdg) + vcrs(upT, nT2)*sin(reApprHdg)):normalized * reApprSign.
+        if dbactive set reE1Term to vxcl(upV, nT2*cos(reApprHdg) + vcrs(upT, nT2)*sin(reApprHdg)):normalized.
         else set reE1Term to vh:normalized.
     }
     local e1 is reE1Term.
@@ -13898,8 +13916,8 @@ function ReTermUpdate {
     if aC < 0 set sDir to -1.
     local rollMag  is arctan(min(aAbs, aRollMax)/gT).
     local yawMag   is reYawRollK0*rollMag + arcsin(min(1, max(0, aAbs - aRollMax)/(reKYawA*gT))).
-    local rollT is reRollSign*sDir*rollMag.
-    local yawT  is reRollSign*sDir*min(reYawMaxT, yawMag).
+    local rollT is sDir*rollMag.
+    local yawT  is sDir*min(reYawMaxT, yawMag).
     set reRollCmd to reRollCmd + max(-reRollRate*dt, min(reRollRate*dt, rollT - reRollCmd)).
     set reYawCmd  to reYawCmd  + max(-reBankRate*dt, min(reBankRate*dt, yawT - reYawCmd)).
     set reMode to "TERM".
@@ -13960,7 +13978,7 @@ function ReGuidUpdate {
     if useHAC {
         local upT is (reT - body:position):normalized.
         local renT is vxcl(upT, latlng(90,0):position - reT):normalized.
-        set e1 to vxcl(upV, renT*cos(reApprHdg) + vcrs(upT, renT)*sin(reApprHdg)):normalized * reApprSign.
+        set e1 to vxcl(upV, renT*cos(reApprHdg) + vcrs(upT, renT)*sin(reApprHdg)):normalized.
         if reRelax > 0 {                                                     // heading goal lowered: final line rotated toward the ship
             local e2R is vxcl(upV, vcrs(upV, e1)):normalized.
             set e1 to (e1*cos(-reSigR*reRelax) + e2R*sin(-reSigR*reRelax)):normalized.
@@ -14013,7 +14031,7 @@ function ReGuidUpdate {
     set reEqRot to vdot(velocity:orbit - velocity:surface, vh:normalized).
 
     // --- effective bank per yaw command (kPhi) ---
-    set reYawLagF to reYawLagF + (reYawSign*reYawCmd - reYawLagF)*min(1, dt/(reTauAtt + dt)).
+    set reYawLagF to reYawLagF + (reYawCmd - reYawLagF)*min(1, dt/(reTauAtt + dt)).
     local yawRateC is abs(reYawCmd - reYawCmdLast)/max(dt, 0.01).
     set reYawCmdLast to reYawCmd.
     if abs(reYawLagF) > 10 and yawRateC < reKPhiRate and LvM:mag > 0.5 {
@@ -14260,7 +14278,7 @@ function ReGuidUpdate {
     if isTurn set phiMaxM to rePhiMaxH.
     else if reFinal set phiMaxM to reFinPhi.
     local phi is arcsin(min(abs(aLat)/max(reLift, 0.1), sin(phiMaxM))).
-    local yawRaw is reYawSign*sgn*min(reYawMaxB, phi/max(reKPhi, 0.3)).
+    local yawRaw is sgn*min(reYawMaxB, phi/max(reKPhi, 0.3)).
     set reYawCmd to reYawCmd + max(-reBankRate*dt, min(reBankRate*dt, yawRaw - reYawCmd)).
 }
 
@@ -16894,10 +16912,12 @@ function updateManeuver {
 
 
 function PerformBurn {
-    set mST to steeringManager:maxstoppingtime.
-    if ShipType:contains("Block1") {
-        set steeringManager:maxstoppingtime to mST/2.
-    }
+    local mST is steeringManager:maxstoppingtime.
+    local pitchKd is steeringManager:pitchpid:kd.
+    local yawKd is steeringManager:yawpid:kd.
+    set steeringManager:maxstoppingtime to mST/2.
+    set steeringManager:pitchpid:kd to pitchKd/2.
+    set steeringManager:yawpid:kd to yawKd/2.
     parameter Burntime, ProgradeVelocity, NormalVelocity, RadialVelocity, BurnType.
     set config:ipu to CPUSPEED.
     set textbox:style:bg to "starship_img/starship_main_square_bg".
@@ -17214,9 +17234,9 @@ function PerformBurn {
         else if SingleEngineDeOrbitBurn and DeOrbitEngNr = 2 set DeOrbitEngNr to 0.
     }
     unlock BVec.
-    if ShipType:contains("Block1") {
-        set steeringManager:maxstoppingtime to mST.
-    }
+    set steeringManager:maxstoppingtime to mST.
+    set steeringManager:pitchpid:kd to pitchKd.
+    set steeringManager:yawpid:kd to yawKd.
 }
 
 

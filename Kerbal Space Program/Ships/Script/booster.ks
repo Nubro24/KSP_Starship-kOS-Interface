@@ -1277,7 +1277,7 @@ set cgTgoMin        to 2.
 set cgLead          to 1.24.
 set cgTauVz         to 1.2.
 set cgTauVh         to 3.2.
-set cgTauVhEnd      to 1.2.
+set cgTauVhEnd      to 1.4.
 set cgTauVhRamp     to 7.
 set cgDLin          to 0.25*Scale.
 set cgDzHold        to 0.5*Scale.
@@ -1285,7 +1285,7 @@ set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
 set cgTiltMax       to 32.
 set cgTiltMin       to 24.
-set cgEndHeight     to 2.4*Scale.
+set cgEndHeight     to 3*Scale.
 set cgHBrakeFrac    to 0.5.
 set cgHLead         to 1.5.
 set cgFloor         to -1.
@@ -3517,7 +3517,7 @@ function Boostback {
     function ClosingAngle {
         set EarlyAngle to (5/(1+constant:e^(-2.5*((RadarRatio) - 4.6)))) + 3.
         set MidAngle to (4/(1+constant:e^(-7*((RadarRatio) - 2.6)))) + 3.
-        set LateAngle to (1.5/(1+constant:e^(-10*((RadarRatio) - 0.4)))).
+        set LateAngle to (1.5/(1+constant:e^(-10*((RadarRatio) - 0.2)))).
 
         set angle to LateAngle*MidAngle*EarlyAngle.
         if BoosterLanded set angle to 0.
