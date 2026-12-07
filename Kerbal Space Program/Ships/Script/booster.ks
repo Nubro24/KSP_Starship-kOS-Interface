@@ -1269,9 +1269,9 @@ set cgThrRate       to 0.75.
 set cgSlew          to 6.
 set cgThrMin        to 0.33.
 set cgPhaseDrop     to 0.6.
-set cgRetroUp       to 0.2.
-set cgRetroDev      to 4.
-set cgCorrGainA     to 0.32.
+set cgRetroUp       to 0.14.
+set cgRetroDev      to 5.
+set cgCorrGainA     to 0.36.
 set cgGateDecel     to 24.
 set cgTgoMin        to 2.
 set cgLead          to 1.24.
@@ -3013,6 +3013,7 @@ function Boostback {
             addons:tr:settarget(landingzone).
             lock SteeringVector to lookDirUp(2*up:vector - 0.007*ErrorVector - 0.03 * velocity:surface, facing:topvector).
             lock steering to SteeringVector.
+            lock throttle to CatchThrot.
             when time:seconds > abortTime + 4 then {
                 if RSS {
                     lock SteeringVector to lookdirup(up:vector - 0.033 * velocity:surface - 0.002 * ErrorVector, facing:topvector).
@@ -3515,9 +3516,9 @@ function Boostback {
 
 
     function ClosingAngle {
-        set EarlyAngle to (5/(1+constant:e^(-2.5*((RadarRatio) - 4.6)))) + 3.
-        set MidAngle to (4/(1+constant:e^(-7*((RadarRatio) - 2.6)))) + 3.
-        set LateAngle to (1.5/(1+constant:e^(-10*((RadarRatio) - 0.2)))).
+        set EarlyAngle to (4/(1+constant:e^(-2.5*((RadarRatio) - 4.5)))) + 3.
+        set MidAngle to (3/(1+constant:e^(-7*((RadarRatio) - 2)))) + 3.
+        set LateAngle to (2/(1+constant:e^(-7*((RadarRatio) - 0.3)))).
 
         set angle to LateAngle*MidAngle*EarlyAngle.
         if BoosterLanded set angle to 0.
@@ -3602,7 +3603,7 @@ FUNCTION SteeringCorrections {
 
             if alt:radar < 10000 and not downToThree {
                 set CorrFactor to OldCorrFactor - min(0.2,max(-45,vAng(TheTowerHeadingVector,ApproachVector) - 90)/360).
-                set LngCtrlPID:setpoint to CorrFactor * groundspeed + (airspeed-280)/8.
+                set LngCtrlPID:setpoint to CorrFactor * groundspeed + (airspeed-280)/10.
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
@@ -3639,6 +3640,7 @@ FUNCTION SteeringCorrections {
             print "Dist.: " + round(landDistance,1) + " m     | " + RadarRatio.
             if defined tgtError print "TgtError: " + round(tgtError,1) + " m".
             print " ".
+            if defined varFinal and defined varCheckAngle print round(varFinal,1) + " | " + round(varCheckAngle,1).
         }
     }
     else {
@@ -4480,29 +4482,34 @@ function GetBoosterRotation {
         if PadB {
             if RadarAlt < 0.9*BoosterHeight {
                 set varVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.3-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + min(3,cgTgo)*GSVec*0.5).
+                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + min(3,cgTgo)*vxcl(TowerHeadingVector,GSVec)*0.2).
             } else {
                 set varVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + cgTgo*GSVec*0.6).
+                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + cgTgo*vxcl(TowerHeadingVector,GSVec)*0.3).
             }
         } else {
             if RadarAlt < 0.9*BoosterHeight {
                 set varVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.3-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + min(3,cgTgo)*GSVec*0.5).
+                set varPredctVec to vxcl(up:vector, BoosterCore:position + BoosterCore:facing:forevector*(BoosterHeight*0.4-RadarAlt) - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + min(3,cgTgo)*vxcl(TowerHeadingVector,GSVec)*0.2).
             } else {
                 set varVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position).
-                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + cgTgo *GSVec*0.6).
+                set varPredctVec to vxcl(up:vector, BoosterEngines[0]:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position + cgTgo *vxcl(TowerHeadingVector,GSVec)*0.3).
             }
         }
         set varVecFinal to (varVec + varPredctVec)/2.
         set varFinal to vang(varVecFinal, TowerHeadingVector).
+        set varCheckVec to TowerHeadingVector * angleAxis(varFinal, up:vector).
+        if vAng(varVecFinal,TowerHeadingVector) < vAng(varCheckVec,TowerHeadingVector) set varCheckAngle to vAng(varCheckVec,varVecFinal).
+        else set varCheckAngle to -vAng(varCheckVec,varVecFinal).
+        set varFinal to varFinal + varCheckAngle.
 
         if vAng(vCrs(TowerHeadingVector,up:vector),varVecFinal) < 90 set varFinal to -varFinal.
 
-        //set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,varVecFinal,yellow,"Arm Angle",2,true,0.05).
-        //set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,2.1*TowerHeadingVector:normalized,red,"THV",1,true, 0.1).
+        set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,varVecFinal,yellow,"Arm Angle",1.3,true,0.05).
+        set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.05).
+        set drawGSVec to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + varVecFinal,-cgTgo*vxcl(TowerHeadingVector,GSVec),blue,"GS",1.3,true, 0.05).
         //set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position,varVecFinal,yellow,"Arm Angle",2,true,0.05).
-        //set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position,2.1*TowerHeadingVector:normalized,red,"THV",1,true, 0.1).
+        //set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.1).
 
         return min(max(varFinal, -64), 48).
     }

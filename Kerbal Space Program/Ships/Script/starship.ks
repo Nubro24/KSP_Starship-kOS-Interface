@@ -1791,7 +1791,7 @@ set reLngTol    to 1000*Scale^0.7.    // [m] ... and would end no more than this
 set reKLngFb    to 1.0.     // [-]    near the turn, AoA also corrects the predicted along-track miss of a turn-now (predicted short)
 set reKLngFbO   to 3.0.     // [-]    ... same for a predicted overshoot
 set reKRelaxOn  to true.    // [-]    if the full turn can't be flown: lower the heading goal (bellyflop aligns the rest)
-set reKCap      to 0.7.     // [-]    plan: heading goal ≤ k·(heading the turn can still fly after the best glide to Q), recalculated every plan
+// (reKCap removed: the plan always schedules the turn to just finish, so any k < 1 lowered the goal step by step down to the limit)
 set reRelaxRate to 1.       // [deg/s] how fast the plan may move the lowered heading goal
 set reKRelax    to 0.7.     // [-]    near/turn checks: share of the shortfall given up when a turn-now can't finish
 set reLngOver   to 200.     // [m]    extra along-track aim past the handover at a 90° turn (0 = never aim past it)
@@ -9662,8 +9662,8 @@ function Launch {
                         }
                     }
                     else if ShipType:contains("Block3") and Vaccount = 6 {
-                        if VACEngines[5]:hassuffix("Activate") VACEngines[5]:activate.
-                        if VACEngines[4]:hassuffix("Activate") VACEngines[4]:activate.
+                        if VACEngines[1]:hassuffix("Activate") VACEngines[1]:activate.
+                        if VACEngines[2]:hassuffix("Activate") VACEngines[2]:activate.
                         if SLEngines[0]:hassuffix("Activate") {
                             SLEngines[0]:activate.
                             SLEngines[0]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
@@ -9783,11 +9783,11 @@ function Launch {
                             SLEngines[2]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
                         } 
                         if VACEngines[0]:hassuffix("Activate") VACEngines[0]:activate.
-                        if VACEngines[1]:hassuffix("Activate") VACEngines[1]:activate.
-                        if VACEngines[2]:hassuffix("Activate") VACEngines[2]:activate.
+                        if VACEngines[4]:hassuffix("Activate") VACEngines[4]:activate.
+                        if VACEngines[5]:hassuffix("Activate") VACEngines[5]:activate.
                         if VACEngines[3]:hassuffix("Activate") VACEngines[3]:activate.
                     } 
-                    else set quickengine2:pressed to true.
+                    set quickengine2:pressed to true.
                 }
                 when time:seconds > HotStageTime + 0.4 then {
                     set tgtThro to LaunchThrottle().
@@ -10057,10 +10057,10 @@ Function LaunchSteering {
     }
 
     if alt:radar < 80*Scale {
-        set result to heading(myAzimuth + TargetError, 90).
+        set result to lookdirup(heading(myAzimuth + TargetError, 90):vector, LaunchRollVector).
     } 
     else if altitude - LaunchElev < 120*Scale {
-        set result to heading(myAzimuth + TargetError, 88.5).
+        set result to lookdirup(heading(myAzimuth + TargetError, 88):vector, LaunchRollVector).
     } 
     else if altitude - LaunchElev < 1000 {
         if RSS {
@@ -14130,10 +14130,13 @@ function ReGuidUpdate {
                     local hQ is reHeq(reVQ, 1, reAoARetMax).
                     local denQ is max(gMag*reGFl, gMag - (reVQ + reEqRot)^2/reEqR).
                     local gQ is arcsin(max(-0.3, -(denQ/max(0.1, reLDa(aMid)))*reEqHs*(2*(reVQ + reEqRot)/(reEqR*denQ) + 2/reVQ)/reVQ)).
+                    local kpS is reSimPhi.  local kpL is reKTurnL.
+                    set reSimPhi to reEqPhi.  set reKTurnL to 1.                         // capacity = what the ship CAN turn: full bank, unscaled lift
                     reTurnSim(reVQ, hQ, gQ, 175, reSigP, 0, reVe).
+                    set reSimPhi to kpS.  set reKTurnL to kpL.                           // (planning keeps its conservative bank/lift)
                     set reCap to reTsT.                                                             // [deg]
                 }
-                local dTg is max(reRelaxFl, min(need + reRelax, need + reRelax - reKCap*reCap)).    // [deg] lowered part of the full turn
+                local dTg is max(reRelaxFl, min(need + reRelax, need + reRelax - reCap)).          // [deg] lowered part of the full turn (only what the turn really can't do)
                 reAddRelax(max(-reRelaxRate*reSpPeriod, min(reRelaxRate*reSpPeriod, dTg - reRelax)), need, true).
             }
         }
