@@ -243,7 +243,7 @@ function CreateTelemetry {
 
     set missionTimeLabel:style:margin:left to 0.
     set missionTimeLabel:style:margin:right to 120*TScale.
-    set missionTimeLabel:style:margin:top to 80*TScale.
+    set missionTimeLabel:style:margin:top to 60*TScale.
     set missionTimeLabel:style:width to 160*TScale.
     set missionTimeLabel:style:fontsize to 42*TScale.
     set missionTimeLabel:style:align to "center".
