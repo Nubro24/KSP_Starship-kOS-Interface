@@ -239,11 +239,11 @@ function CreateTelemetry {
     set sTelemetry:x to 0.
     set sTelemetry:y to -200*TScale.
 
-    set bSpace:style:width to ScreenRatioH*860*TScale.
+    set bSpace:style:width to ScreenRatioH*850*TScale.
 
     set missionTimeLabel:style:margin:left to 0.
     set missionTimeLabel:style:margin:right to 120*TScale.
-    set missionTimeLabel:style:margin:top to 80*TScale.
+    set missionTimeLabel:style:margin:top to 90*TScale.
     set missionTimeLabel:style:width to 160*TScale.
     set missionTimeLabel:style:fontsize to 42*TScale.
 
