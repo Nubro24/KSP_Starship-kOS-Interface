@@ -2,7 +2,7 @@ wait until ship:unpacked.
 
 set Scriptversion to "v6".
 
-//<==== Countdown Start (T- ... ) ====>
+//<==== Countdown Start (T- ... [s]) ====>
 set CountdownStart to 240.
 //<==== Mission Name (below Clock) ====>
 set MissionName to "".
