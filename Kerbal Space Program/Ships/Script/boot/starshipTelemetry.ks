@@ -239,13 +239,14 @@ function CreateTelemetry {
     set sTelemetry:x to 0.
     set sTelemetry:y to -200*TScale.
 
-    set bSpace:style:width to ScreenRatioH*850*TScale.
+    set bSpace:style:width to ScreenRatioH*860*TScale.
 
     set missionTimeLabel:style:margin:left to 0.
     set missionTimeLabel:style:margin:right to 120*TScale.
-    set missionTimeLabel:style:margin:top to 90*TScale.
+    set missionTimeLabel:style:margin:top to 80*TScale.
     set missionTimeLabel:style:width to 160*TScale.
     set missionTimeLabel:style:fontsize to 42*TScale.
+    set missionTimeLabel:style:align to "center".
 
     set ClockHeader:style:wordwrap to false.
     set ClockHeader:style:margin:left to 0.
@@ -1234,13 +1235,19 @@ sTelemetry:show().
 print "Test".
 
 wait until partsfound.
+if Boosterconnected {
+    set runningprogram to "LAUNCH".
+}
 when not Boosterconnected then {
     set sAltitude:style:textcolor to white.
     set sSpeed:style:textcolor to white.
     set sLOX:style:textcolor to white.
     set sCH4:style:textcolor to white.
     set sThrust:style:textcolor to white.
-    when not BoosterExists() then set sTelemetry:style:bg to "starship_img/telemetry_bg".
+    when not BoosterExists() then {
+        set sTelemetry:style:bg to "starship_img/telemetry_bg".
+        set runningprogram to "PostLaunch".
+    }
 }
 
 
