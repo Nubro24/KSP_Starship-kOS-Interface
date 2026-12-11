@@ -1781,11 +1781,11 @@ set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for 
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry (knobs to test) ---
 set reD1        to 20000.   // [m]    P1: the TURN ends on the final line this far before the target (only used if reD1Gap < 0)
-set reD1Gap     to 1500.    // [m]    P1 = P2 + this (P1 follows P2). A fixed P1 far out (22 km) capped the turn; sim: 8-19° more turned at the same P2 accuracy. -1 = use reD1
+set reD1Gap     to 1000.    // [m]    P1 = P2 + this (P1 follows P2). A fixed P1 far out (22 km) capped the turn; sim: 8-19° more turned at the same P2 accuracy. -1 = use reD1
 set reD2        to 4000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
-set reBfRatio   to 0.58.    // [-]    ... and at least this x the predicted handover altitude (logs: the bellyflop flew 10.5-12.7 km from 18-20.5 km altitude)
+set reBfRatio   to 0.6.    // [-]    ... and at least this x the predicted handover altitude
 set reKHdg      to 0.75.     // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
-set reLngPerDeg to 0.       // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop (was 50; with 44° left it still overshot 5 km)
+set reLngPerDeg to 10.       // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
 // --- turn ---
 set reAoATurn   to 57.      // [deg]  AoA the turn is planned with
 set reAoATurnMin to 52.     // [deg]  lowest AoA in TURN (TURN AoA range = reAoATurnMin .. reAoARetMax, set by the energy)
@@ -1810,7 +1810,7 @@ set reKRelaxOn  to true.    // [-]    if the planned turn can't be flown: lower 
 set reKeepAway  to true.    // [-]    HOLD keeps steering toward the planned (bigger) turn angle after the turn start has passed, instead of holding the heading
 set reCapBurn   to true.    // [-]    turn can't be flown: first spend the range surplus (higher AoA -> slower turn start -> tighter turn), lower the heading goal only when none is left
 set reRelaxRate to 1.       // [deg/s] how fast the heading goal may move
-set reXTol      to 2000.    // [m]    predicted range miss (at the AoA limit) before the heading goal is moved
+set reXTol      to 1500.    // [m]    predicted range miss (at the AoA limit) before the heading goal is moved
 set reDnLead    to 24.      // [s]    a range surplus may only enlarge the turn while the turn start is at least this far ahead
 set reSideDb    to 5000.    // [m]    lateral deadband for choosing the turn side
 set reBetaMin   to 4.       // [deg]  a lowered heading goal never rotates the final line closer than this to the ship
@@ -1840,7 +1840,7 @@ set reSpPeriodT to 1.       // [s]    TURN / FINAL plan and HOLD turn-trigger ch
 set reLMin      to 0.3.     // [m/s²] min lift to run (true lift now; the old 1.0 included the ~0.65 m/s² rotating-frame artifact)
 set reFrameFix  to true.    // [-]    remove KSP's rotating-frame artifact from the measured aero accel (below ~100 km the game frame turns with the planet)
 set reMachOn    to true.    // [-]    forward sim: normal force = calibrated value x reFTab(Mach) (not AoA-dependent), axial/normal = measured offset + reRTab(Mach) (fit to the v10e Stock log)
-set reWarpMaxG  to 2.       // [-]    max physics-warp index while the path guidance runs (1 = 2x, 2 = 3x, 3 = 4x). HOLD plans must stay below ~12 s apart (sim); with reAimFast 4x is ~10-12 s. -1 = no cap
+set reWarpMaxG  to 1.       // [-]    max physics-warp index while the path guidance runs (1 = 2x, 2 = 3x, 3 = 4x). HOLD plans must stay below ~12 s apart (sim); with reAimFast 4x is ~10-12 s. -1 = no cap
 set reRAMinN    to 1.5.     // [m/s²] learn the axial/normal ratio only above this normal accel
 set reVEnd      to 340.
 set reAltEnd    to 750.
@@ -1857,7 +1857,7 @@ set reAoAMaxT   to 87.
 set reTermPred  to true.    // [-]    bellyflop range: AoA from the glide ratio still needed, incl. the distance the excess horizontal speed still carries
 set reTermKR    to 1.34.    // [-]    bellyflop glide ratio r = k·cot(AoA)
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
-set reTermHEnd  to 500.     // [m]    bellyflop: no glide is counted below this height (flip + landing burn instead)
+set reTermHEnd  to 1000.     // [m]    bellyflop: no glide is counted below this height (flip + landing burn instead)
 set reTurnMax   to true.   // [-]    true: TURN banks at least the planned turn bank and turns toward the tower heading (+ overshoot) instead of rolling out on the heading-goal line
 set reTurnLateK to 0.5.     // [-]    with reTurnMax: start the TURN later, so the turn would end this share of the line gap at P2 past the heading-goal line (toward the tower line)
 set reCapLead   to true.   // [-]    true: no heading-goal step for the turn-cap in the last reDnLead s before the TURN
@@ -1961,7 +1961,7 @@ function ReGuidInit {
     set reSigP to 1.  set reSigT to 1.  set reSigR to 1.
     set reTurnOn to false.  set reTrig to "".  set reTurnNeed to 0.
     set reSimPhi to 45.  set reEqPhi to 60.
-    set reEqRot to 0.  set reEqCN to 1.  set reEqRho to 1.
+    set reEqRot to 0.  set reEqCN to 1.  set reEqRho to 1.  set reSimVK to 0.9.
     set reRelax to 0.  set reRelax0 to -1.  set reRelaxRoom to 0.  set reRelaxLog to 0.  set reRelaxF to 0.  set reTLead to 0.  set reAimSl to -1.
     set reCS to -1.  set reTX to 0.  set reTY to 0.  set reDT to 0.  set reDPrev to 0.  set reChi to 0.
     set reTBeh to false.  set reCapBad to false.  set reYEnd to 0.
@@ -2022,7 +2022,7 @@ function reFSim {
         if fK = "T" set fTB to fSg*fq[2].
         local fS0 is fS.
         local fOk is false.
-        until fN >= reSimNMax or fh < 0 or fv < 0.9*reVTerm {
+        until fN >= reSimNMax or fh < 0 or fv < reSimVK*reVTerm {
             if fK = "S" and fS - fS0 >= fq[3] { set fOk to true. break. }
             if fK = "T" and fSg*fp >= -fq[3] { set fOk to true. break. }
             if fK = "G" and fv <= fq[3] { set fOk to true. break. }
@@ -2178,7 +2178,7 @@ function slTarget {
 
 function slSolveTgo {
     parameter dz, S, c.
-    if dz <= 0 return slTgoMin.
+    if dz <= 0 return slTermTauV.
     set S to max(S, 1).
     local D is 36*S^2 - 48*c*dz.
     if D < 0 return 4*dz/S.
@@ -14336,7 +14336,14 @@ function ReGuidUpdate {
             local y1 is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", reAT, p1, 0)))[0][1].
             set reYEnd to y0.
             if abs(y1 - y0) > 1 set rePhFB to max(rePhiFbMin, min(rePhiMaxH, p0 - y0*(p1 - p0)/(y1 - y0))).
-            if reTurnMax set rePhFB to max(rePhFB, reSimPhi).                     // max turn: never less than the planned turn bank
+            local phSec is rePhFB.
+            if reTurnMax set rePhFB to max(rePhFB, reSimPhi).                     // max turn: never less than the planned turn bank ...
+            if reTurnMax set reSimVK to 1.                                        // (unfinished turn: predict to the handover speed, not 0.9 of it)
+            if reTurnMax and rePhFB > phSec {                                     // ... unless even the best TURN AoA can't reach P2 with it: then less turn, more range
+                local xb is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", reAoATurnMin, rePhFB, 0), list("G", aMid, 0, reVTerm)))[1].
+                local xHb is -max(0.5*abs(xH), sqrt(max(0, xH^2 - xb[1]^2))).
+                if xb[0] < xHb set rePhFB to phSec.
+            }
             // TURN AoA: turn + glide must end at P2
             local aTop is min(aMaxA, reAoARetMax).
             local a0 is max(reAoATurnMin, min(aTop, reAT)).
@@ -14354,6 +14361,7 @@ function ReGuidUpdate {
             if slp < 0 set reAT to max(reAoATurnMin, min(aTop, a0 + max(-5, min(5, (xHt - x0)/slp)))).
             else set reAT to a0.
             set reRangeErr to x0 - xHt.
+            set reSimVK to 0.9.
         }
         else {
             // FINAL / STRAIGHT: wings-level glide must end at P2
@@ -14548,8 +14556,6 @@ function ReGuidUpdate {
                 if SLEngines[2]:hassuffix("activate") SLEngines[2]:getmodule("ModuleEnginesFX"):SetField("thrust limiter", 0).
                 if abs(LngLatErrorList[0]) > 120*Scale or (abs(LngLatErrorList[1]-20) > 80*Scale and RSS) or (abs(LngLatErrorList[1]) > 80 and not RSS) {
                     set LandSomewhereElse to true.
-                    lock throttle to 0.6.
-                    if RSS {lock throttle to 0.42.}
                     SetRadarAltitude().
                     LogToFile("Landing parameters out of bounds (Lng: " + LngLatErrorList[0] + "m,Lat: " + LngLatErrorList[1] + "m), Landing Off-Target").
                 }
