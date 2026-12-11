@@ -1857,7 +1857,7 @@ set reAoAMaxT   to 87.
 set reTermPred  to true.    // [-]    bellyflop range: AoA from the glide ratio still needed, incl. the distance the excess horizontal speed still carries
 set reTermKR    to 1.34.    // [-]    bellyflop glide ratio r = k·cot(AoA)
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
-set reTermHEnd  to 1000.     // [m]    bellyflop: no glide is counted below this height (flip + landing burn instead)
+set reTermHEnd  to 2000.    // [m]    bellyflop: below this height the plan flies the landing AoA (LandingAoA, the AoA Trajectories and the landing burn are calibrated with); sim 1000-3000 all fine
 set reTurnMax   to true.   // [-]    true: TURN banks at least the planned turn bank and turns toward the tower heading (+ overshoot) instead of rolling out on the heading-goal line
 set reTurnLateK to 0.5.     // [-]    with reTurnMax: start the TURN later, so the turn would end this share of the line gap at P2 past the heading-goal line (toward the tower line)
 set reCapLead   to true.   // [-]    true: no heading-goal step for the turn-cap in the last reDnLead s before the TURN
@@ -13970,12 +13970,17 @@ function ReTermUpdate {
     if reTermPred {
         // range still flown = (vAl - r·w)·tau + r·h   (excess horizontal speed carries the ship on while it decays; then glide ratio r)
         //   -> glide ratio needed r = (s - vAl·tau)/(h - w·tau), AoA from r = reTermKR·cot(AoA)
+        // v10o: planned to the ground: glide ratio r down to hS, then the landing AoA (rL) as Trajectories/the landing burn expect
+        //   range = (vAl - r·w)·tau + r·(h - hS) + (r - rL)·w·tau + rL·hS = vAl·tau + r·(h - hS) + rL·(hS - w·tau)
+        //   (the old end "no glide below TermHEnd" left the excess speed unplanned -> late flare at ~2 km, still long at the burn)
         local wD   is max(5, -verticalspeed).                                   // [m/s] sink rate
         local dAcc is max(0.5, -vdot(reAeroV, vel:normalized)).                 // [m/s²] measured drag decel
         local tauC is reTermKTau*vel:mag/dAcc.                                  // [s]   decay time of the excess horizontal speed
-        local hRem is max(1, rAlt - reTermHEnd).                                // [m]   height still glided
-        local hEf  is max(hRem - wD*tauC, 0.3*hRem).                            // [m]
-        local rNeed is (sAim - vAl*tauC)/max(1, hEf).                           // [-]   glide ratio still needed
+        local aLnd is 78.
+        if (defined LandingAoA) set aLnd to LandingAoA.
+        local rL   is reTermKR/tan(min(reAoAMaxT - 1, max(reAoAMinT, aLnd))).    // [-]   glide ratio at the landing AoA
+        local hS   is min(reTermHEnd, 0.7*max(1, rAlt)).                        // [m]   switch height (moves down with the ship below reTermHEnd/0.7)
+        local rNeed is (sAim - vAl*tauC - rL*(hS - wD*tauC))/max(1, rAlt - hS). // [-]   glide ratio still needed above hS
         set aoaRaw to min(reAoAMaxT, max(reAoAMinT, arctan(reTermKR/max(0.02, rNeed)))).
         set reRangeErr to 1000*rNeed.                                           // log: rangeErr column in TERM = glide ratio still needed x1000
     }
