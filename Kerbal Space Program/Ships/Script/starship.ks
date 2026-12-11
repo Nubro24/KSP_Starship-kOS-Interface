@@ -1780,8 +1780,8 @@ set reKPhiMax   to 1.2.
 set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for equilibrium glide
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry (knobs to test) ---
-set reD1        to 22000*Scale.   // [m]    P1: the TURN ends on the final line this far before the target
-set reD2        to 6000*Scale.    // [m]    P2: handover to the bellyflop (V = reVTerm) this far before the target
+set reD1        to 22000.   // [m]    P1: the TURN ends on the final line this far before the target
+set reD2        to 6000.    // [m]    P2: handover to the bellyflop (V = reVTerm) this far before the target
 set reKHdg      to 0.75.     // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
 set reLngPerDeg to 50.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop (~1 km per 20°)
 // --- turn ---
