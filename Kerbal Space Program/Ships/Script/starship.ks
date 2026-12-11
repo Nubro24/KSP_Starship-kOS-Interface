@@ -1826,12 +1826,16 @@ set reFinLead   to 6.       // [s]    FINAL: lateral speed predicted this far ah
 set reSpPeriod  to 3.       // [s]    HOLD plan interval (each plan runs ~4-8 forward sims)
 set reSpPeriodT to 1.       // [s]    TURN / FINAL plan and HOLD turn-trigger check interval (short sims)
 // --- windows / terminal ---
-set reLMin      to 1.       // [m/s²] min lift to run
+set reLMin      to 0.3.     // [m/s²] min lift to run (true lift now; the old 1.0 included the ~0.65 m/s² rotating-frame artifact)
+set reFrameFix  to true.    // [-]    remove KSP's rotating-frame artifact from the measured aero accel (below ~100 km the game frame turns with the planet)
+set reMachOn    to true.    // [-]    forward sim: normal force = calibrated value x reFTab(Mach) (not AoA-dependent), axial/normal = measured offset + reRTab(Mach) (fit to the v10e Stock log)
+set reWarpMaxG  to 1.       // [-]    max physics-warp index while the path guidance runs (1 = 2x). Each plan costs ~200 sim steps; at 4x the plans got 14-18 s apart and the flight went long. -1 = no cap
+set reRAMinN    to 1.5.     // [m/s²] learn the axial/normal ratio only above this normal accel
 set reVEnd      to 340.
 set reAltEnd    to 750.
 set reAccTau    to 1.0.     // [s]    aero accel filter
 set reVTerm     to 330.     // [m/s]  below: terminal (bellyflop) mode
-set reDobMarginDeg to 4.    // [deg]  deorbit aims this far past the target
+set reDobMarginDeg to 3.    // [deg]  deorbit aims this far past the target
 set reTauC      to 12.       // [s]    bellyflop: lateral position time constant (wanted speed toward the line = distance/τ)
 set reTermTv    to 10.       // [s]    bellyflop: lateral speed loop time constant
 set reTermLead  to 4.       // [s]    bellyflop: lateral speed predicted this far ahead from the measured lateral accel (attitude lag)
@@ -1877,8 +1881,8 @@ function reLogHead {                                // once per program run: set
     if not (defined reLogT0) {
         set reLogT0 to time:seconds.
         set reLogLast to 0.
-        LOG ("# ReGuid log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | kHdg " + reKHdg + " | D1 " + reD1 + " | D2 " + reD2 + " | AoAHold " + reAoAHold + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurn " + reAoATurn + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTurnL " + reKTurnL + " | KTrig " + reKTrig + " | HoldTh " + reHoldTh + " | KTolR " + reKTolR + " | KBurn " + reKBurn + " | KMarg " + reKMarg + " | DnLead " + reDnLead + " | KeepAway " + reKeepAway + " | CapBurn " + reCapBurn + " | SimNMax " + reSimNMax + " | SpPeriod " + reSpPeriod + " | VTerm " + reVTerm + " | DobMarginDeg " + reDobMarginDeg) to reLogFile.
-        LOG "t,mode,V,alt,vs,gam,dist,x,y,psi,aoaCmd,aoa,yaw,phiMeas,kPhi,lift,q_kPa,cn,eps,turnPlan,dTurnStart,passed,cap,yEnd,hT,vT,h1,v1,rangeErr,xLo,xHi,relax,aH,aT,phFB,aF,simN,lngErr,latErr,lat,lng" to reLogFile.
+        LOG ("# ReGuid log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | kHdg " + reKHdg + " | D1 " + reD1 + " | D2 " + reD2 + " | AoAHold " + reAoAHold + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurn " + reAoATurn + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTurnL " + reKTurnL + " | KTrig " + reKTrig + " | HoldTh " + reHoldTh + " | KTolR " + reKTolR + " | KBurn " + reKBurn + " | KMarg " + reKMarg + " | DnLead " + reDnLead + " | KeepAway " + reKeepAway + " | CapBurn " + reCapBurn + " | SimNMax " + reSimNMax + " | SpPeriod " + reSpPeriod + " | VTerm " + reVTerm + " | DobMarginDeg " + reDobMarginDeg + " | LMin " + reLMin + " | FrameFix " + reFrameFix + " | MachOn " + reMachOn + " | WarpMaxG " + reWarpMaxG + " | ipu " + config:ipu + " | warp " + kuniverse:timewarp:rate) to reLogFile.
+        LOG "t,mode,V,alt,vs,gam,dist,x,y,psi,aoaCmd,aoa,yaw,phiMeas,kPhi,lift,q_kPa,cn,eps,turnPlan,dTurnStart,passed,cap,yEnd,hT,vT,h1,v1,rangeErr,xLo,xHi,relax,aH,aT,phFB,aF,simN,lngErr,latErr,lat,lng,dtUpd,mach,rA,rAOff,Nn,warp" to reLogFile.
     }
 }
 
@@ -1905,7 +1909,8 @@ function reLogRow {                                 // one state row every reLog
         + "," + round(reAoACmd, 1) + "," + round(lA, 1) + "," + round(reYawCmd, 1) + "," + round(lPhi, 1) + "," + round(reKPhi, 3) + "," + round(lLift, 2) + "," + round(ship:q*101.325, 3) + "," + reEqCN + "," + round(reEps, 4)
         + "," + round(reCS, 1) + "," + round(reDT) + "," + reTBeh + "," + reCapBad + "," + round(reYEnd) + "," + round(reHT) + "," + round(reVT) + "," + round(reH1) + "," + round(reV1)
         + "," + round(reRangeErr) + "," + round(reXLo - reXH) + "," + round(reXHi - reXH) + "," + round(reRelax, 2) + "," + round(reAH, 1) + "," + round(reAT, 1) + "," + round(rePhFB, 1) + "," + round(reAF, 1) + "," + reSimNP
-        + "," + round(eL) + "," + round(eT) + "," + round(ship:geoposition:lat, 5) + "," + round(ship:geoposition:lng, 5)) to reLogFile.
+        + "," + round(eL) + "," + round(eT) + "," + round(ship:geoposition:lat, 5) + "," + round(ship:geoposition:lng, 5)
+        + "," + round(reDtG, 2) + "," + round(reMach, 2) + "," + round(reRA, 3) + "," + round(reRAOff, 3) + "," + reEqNn + "," + kuniverse:timewarp:rate) to reLogFile.
 }
 
 function reArc {                                    // great-circle distance [m]
@@ -1919,6 +1924,10 @@ function ReGuidInit {
     set reE1Term   to v(0,0,0).
     set reE1Path   to v(0,0,0).
     set reLastVelO to velocity:orbit.
+    set reSunPrev  to (sun:position - body:position):normalized.
+    set reGasK     to 1.4*8.3145/0.029.
+    if body:atm:exists set reGasK to body:atm:adiabaticindex*8.3145/max(0.001, body:atm:molarmass).   // [J/(kg K)] gamma·R/M for the speed of sound
+    set reEqNn     to 0.  set reRA to -9.  set reRAOff to 0.  set reMach to 0.  set reDtG to 0.  set reHPlanPrev to -1.
     set reAeroV    to v(0,0,0).
     if not (defined reApprHdg) set reApprHdg to 0.
     set reAoATrim  to -1.
@@ -1950,6 +1959,29 @@ function reLDa {          // L/D at AoA la [deg]: normal force ∝ sin²α plus 
     return (s*s*c - reEps*s)/max(0.01, s*s*s + reEps*c).
 }
 
+function reFTab {          // normal force vs Mach, relative to M >= 4 (fit to the v10e Stock log; same numbers inline in reFSim)
+    parameter tm.
+    if tm >= 4 return 1.
+    if tm >= 3.2 return 1.05 - 0.0625*(tm - 3.2).
+    if tm >= 2.5 return 1.4 - 0.5*(tm - 2.5).
+    if tm >= 2 return 1.68 - 0.56*(tm - 2).
+    if tm >= 1.5 return 1.8 - 0.24*(tm - 1.5).
+    if tm >= 1.2 return 1.9 - 0.333*(tm - 1.2).
+    return 1.9.
+}
+
+function reRTab {          // axial/normal force ratio vs Mach (fit to the v10e Stock log; same numbers inline in reFSim)
+    parameter tm.
+    if tm >= 5 return 0.03.
+    if tm >= 4 return 0.065 - 0.035*(tm - 4).
+    if tm >= 3.25 return 0.045 + 0.02667*(tm - 3.25).
+    if tm >= 2.67 return 0.0776*(tm - 2.67).
+    if tm >= 2 return -0.035 + 0.0522*(tm - 2).
+    if tm >= 1.63 return -0.012 - 0.0622*(tm - 1.63).
+    if tm >= 1.29 return 0.045 - 0.1676*(tm - 1.29).
+    return 0.1 - 0.1897*(max(1, tm) - 1).
+}
+
 function reFSim {
     parameter fx, fy, fp, fv, fh, fg, fb, fPh.   // [m] [m] [deg heading vs line] [m/s] [m] [deg flight path angle] [deg effective bank] 
     local fOut is list().
@@ -1959,6 +1991,7 @@ function reFSim {
     for fq in fPh {
         local fK is fq[0].
         local fSa is sin(fq[1]).
+        local fCa is cos(fq[1]).
         local fCL is reEqCN*max(0.01, fSa*fSa*cos(fq[1]) - reEps*fSa).           // lift per (p/T)·V²
         if fK = "T" set fCL to fCL*reKTurnL.
         local fLD is max(0.05, reLDa(fq[1])).
@@ -1972,7 +2005,37 @@ function reFSim {
             if fK = "S" and fS - fS0 >= fq[3] { set fOk to true. break. }
             if fK = "T" and fSg*fp >= -fq[3] { set fOk to true. break. }
             if fK = "G" and fv <= fq[3] { set fOk to true. break. }
-            local fL is fCL*body:atm:altitudepressure(fh)/max(1, body:atm:altitudetemperature(fh))*fv^2.
+            local fTk is max(1, body:atm:altitudetemperature(fh)).
+            local fPv is body:atm:altitudepressure(fh)/fTk*fv^2.                  // (p/T)·V²
+            local fL is 0.
+            if reMachOn and reEqNn > 0 {                                          // Mach-aware: more lift and a better L/D at lower Mach (reFTab / reRTab inline)
+                local fMa is fv/sqrt(reGasK*fTk).
+                local fF is 1.
+                if fMa < 4 {
+                    if fMa >= 3.2 set fF to 1.05 - 0.0625*(fMa - 3.2).
+                    else if fMa >= 2.5 set fF to 1.4 - 0.5*(fMa - 2.5).
+                    else if fMa >= 2 set fF to 1.68 - 0.56*(fMa - 2).
+                    else if fMa >= 1.5 set fF to 1.8 - 0.24*(fMa - 1.5).
+                    else if fMa >= 1.2 set fF to 1.9 - 0.333*(fMa - 1.2).
+                    else set fF to 1.9.
+                }
+                local fRa is 0.03.
+                if fMa < 5 {
+                    if fMa >= 4 set fRa to 0.065 - 0.035*(fMa - 4).
+                    else if fMa >= 3.25 set fRa to 0.045 + 0.02667*(fMa - 3.25).
+                    else if fMa >= 2.67 set fRa to 0.0776*(fMa - 2.67).
+                    else if fMa >= 2 set fRa to -0.035 + 0.0522*(fMa - 2).
+                    else if fMa >= 1.63 set fRa to -0.012 - 0.0622*(fMa - 1.63).
+                    else if fMa >= 1.29 set fRa to 0.045 - 0.1676*(fMa - 1.29).
+                    else set fRa to 0.1 - 0.1897*(max(1, fMa) - 1).
+                }
+                set fRa to fRa + reRAOff.
+                local fNn is reEqNn*fF*fPv.
+                set fL to max(0.01*fNn, fNn*(fCa - fRa*fSa)).
+                set fLD to max(0.05, fL/max(1e-9, fNn*(fSa + fRa*fCa))).
+                if fK = "T" set fL to fL*reKTurnL.
+            }
+            else set fL to fCL*fPv.
             local fDt is max(0.5, min(reSimDtMax, reSimDE*fv*fLD/max(0.1, fL))).
             local fSt is 1.                                                       // step stretch when the step budget runs low
             if fN > reSimStretch*reSimNMax set fSt to 1 + 3*(fN - reSimStretch*reSimNMax)/max(1, (1 - reSimStretch)*reSimNMax).
@@ -13925,8 +13988,23 @@ function ReGuidUpdate {
 
     // --- measured aero acceleration, lift ---
     local velO is velocity:orbit.
-    local aM   is (velO - reLastVelO)/dt + upV*gMag.
+    local velP is reLastVelO.
+    if reFrameFix {                                                       // KSP turns the game frame with the planet below ~100 km: undo that turn on the old vector
+        local sunV  is (sun:position - body:position):normalized.         //   (the Sun shows which way the frame turned: none, + or -)
+        local poleV is (latlng(90,0):position - body:position):normalized.
+        local th    is 2*constant:pi*dt/body:rotationperiod.              // [rad] planet turn since the last call
+        local sP    is reSunPrev + vcrs(poleV, reSunPrev)*th.
+        local sN    is reSunPrev - vcrs(poleV, reSunPrev)*th.
+        local eI    is (sunV - reSunPrev):sqrmagnitude.
+        local eP    is (sunV - sP):sqrmagnitude.
+        local eN    is (sunV - sN):sqrmagnitude.
+        if eP < eI and eP <= eN set velP to reLastVelO + vcrs(poleV, reLastVelO)*th.
+        else if eN < eI and eN < eP set velP to reLastVelO - vcrs(poleV, reLastVelO)*th.
+        set reSunPrev to sunV.
+    }
+    local aM   is (velO - velP)/dt + upV*gMag.
     set reLastVelO to velO.
+    set reDtG to dt.
     set reAeroV to reAeroV + (aM - reAeroV)*min(1, dt/(reAccTau + dt)).
     local vel  is velocity:surface.
     local reLift is vxcl(vel, reAeroV):mag.
@@ -13962,6 +14040,7 @@ function ReGuidUpdate {
         set landingzone to TgtLandingzone.
         set reE1Path to vxcl(upV, TgtLandingzone:position - ship:position):normalized.
     }
+    if reWarpMaxG >= 0 and kuniverse:timewarp:mode = "PHYSICS" and kuniverse:timewarp:warp > reWarpMaxG set kuniverse:timewarp:warp to reWarpMaxG.
     local useHAC is DynamicBanking and dbactive.
 
     // --- frames: local (L1) and target-centred (planning); final line = +x through the target ---
@@ -14010,6 +14089,11 @@ function ReGuidUpdate {
     local pT0 is body:atm:altitudepressure(altitude)/max(1, body:atm:altitudetemperature(altitude)).
     set reEqRho to max(1e-12, pT0).
     set reEqCN  to max(1e-12, aNo/(sA^2*reEqRho*vMag^2)).                 // normal force per sin²α per (p/T)·V²
+    set reMach  to vMag/sqrt(reGasK*max(1, body:atm:altitudetemperature(altitude))).
+    set reEqNn  to max(1e-12, aNo/(reFTab(reMach)*reEqRho*vMag^2)).       // normal force per reFTab(M)·(p/T)·V²
+    if reRA < -5 set reRA to reRTab(reMach).
+    if aNo > reRAMinN set reRA to reRA + (max(-0.5, min(0.8, -vdot(reAeroV, foreV)/aNo)) - reRA)*min(1, dt/(2*reTauAero + dt)).
+    set reRAOff to reRA - reRTab(reMach).                         // measured axial/normal ratio vs the table
     set reEqRot to vdot(velocity:orbit - velocity:surface, vh:normalized).
 
     // --- effective bank per yaw command (kPhi) ---
@@ -14066,6 +14150,8 @@ function ReGuidUpdate {
         set reSimN to 0.
         set reNPlan to reNPlan + 1.
         if useHAC and not reTurnOn and not reFinal {
+            local hEl is reSpPeriod.                                          // [s] time since the last HOLD plan (the plans get far apart under physics warp)
+            if reHPlanPrev > 0 set hEl to now - reHPlanPrev.
             // HOLD 1) state at the predicted turn start
             local sg is reSigP.
             if reAH < 0 set reAH to aNow.
@@ -14139,13 +14225,15 @@ function ReGuidUpdate {
                 local xNom is o0[0] + slp*(max(reAoAMinP, min(aMaxA, reAoAHold)) - a0).
                 local xTg is max(xH + mrg, min(xH + max(tol, mrg), xNom)).
                 if reCapBurn and reCapBad set xTg to xH + mrg.                   // turn can't be flown: spend the surplus now (slower turn start = tighter turn)
-                set reAH to max(reAoAMinP, min(aMaxA, a0 + max(-5, min(5, (xTg - o0[0])/slp)))).
+                local stp is 5*max(1, hEl/reSpPeriod).                           // AoA step per plan scales with the time since the last plan
+                set reAH to max(reAoAMinP, min(aMaxA, a0 + max(-stp, min(stp, (xTg - o0[0])/slp)))).
             }
             else set reAH to a0.
             set reRangeErr to o0[0] - xH.
             // HOLD 5) heading goal: smaller turn if it can't be flown or the range is short, bigger turn on a range surplus
             local dR is 0.
-            local rr is reRelaxRate*reSpPeriod.
+            local rr is reRelaxRate*max(reSpPeriod, hEl).                    // [deg] heading goal step: rate x time since the last plan
+            set reHPlanPrev to now.
             local capR is reCapBad and not (reCapBurn and o0[0] > xH + mrg + reXTol).   // cap limit counts only once the surplus is spent
             if reXLo < xH - reXTol or capR { if reRelaxRoom > 0.05 set dR to min(rr, reRelaxRoom). }   // never give heading back while the turn can't be flown
             else if reXHi > xH + reXTol and reRelax > 0 and not reTBeh and reDT > vMag*reDnLead set dR to -min(rr, reRelax).
