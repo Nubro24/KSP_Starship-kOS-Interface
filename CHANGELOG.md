@@ -1,12 +1,15 @@
-# V3.6.1 (2026-11-16)
+# V3.6.1 (2026-12-07)
 - Updated Block 3 Flight Profile and Engine Timings
 - **Updated to SEP v3.3.2**
 - **Added Support for F3's Stage Zero (Pad B)**
-- Reworked Booster Return Calculations (twice)
+- Reworked Booster Return Calculations
 - **Reworked Ship & Booster Catch Guidance** (using Klumpp guidance law)
+- **Reworked the Reentry Guidance to use its own Aero Calculations**
+  - Removed the Engine Gimbal during Reentry
+- Added Orbital Insertion Burn as a seperate Ignition
 - Improved Gimbal Module find-function for Cluster
-- Improved Ship Reentry & Descent Guidance
 - Improved High Altitude FLight Test Ascent Guidance
+- Improved Tower Avoidance maneuver after Lift-Off
 - Added the option to not show the Telemetry
 - Fixed Ship not targeting the OLM
 - Fixed GSE not scaling correctly

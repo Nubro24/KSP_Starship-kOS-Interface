@@ -1277,7 +1277,7 @@ set cgTgoMin        to 2.
 set cgLead          to 1.24.
 set cgTauVz         to 1.2.
 set cgTauVh         to 3.2.
-set cgTauVhEnd      to 1.4.
+set cgTauVhEnd      to 1.6.
 set cgTauVhRamp     to 7.
 set cgDLin          to 0.25*Scale.
 set cgDzHold        to 0.5*Scale.
@@ -1286,7 +1286,7 @@ set cgDistGain      to 0.7.
 set cgTiltMax       to 32.
 set cgTiltMin       to 24.
 set cgEndHeight     to 3*Scale.
-set cgHBrakeFrac    to 0.5.
+set cgHBrakeFrac    to 0.6.
 set cgHLead         to 1.5.
 set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
@@ -3123,7 +3123,7 @@ function Boostback {
                             when RadarAlt < 0.5*BoosterHeight then {
                                 when RadarAlt < 0.12*BoosterHeight then {
                                     when RadarAlt < 0.02*BoosterHeight then {
-                                        sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + "," + ArmSpeed + ",24,false")).
+                                        sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + ",10,24,false")).
                                         sendMessage(Vessel(TargetOLM), ("CloseArms")).
                                     }
                                 }
@@ -3137,14 +3137,17 @@ function Boostback {
                         }
                     }
                     set SentTime to time:seconds.
-                    when RadarAlt < 5 * BoosterHeight and RadarAlt > 0.03*BoosterHeight then {
+                    when RadarAlt < 6 * BoosterHeight and RadarAlt > 0.03*BoosterHeight then {
                         if not BoosterLanded {
                             set ArmAngle to ClosingAngle().
-                            set ArmSpeed to ClosingSpeed().
                             set BoosterRot to GetBoosterRotation().
+                            if RadarRatio > 4 set ArmAngle to 75.
+                            else if RadarRatio > 2 set ArmAngle to 30.
+                            else if RadarRatio > 1 set ArmAngle to 15.
+                            else if RadarRatio > 0.5 set ArmAngle to 8.
                         
-                            if SentTime + 0.1 < time:seconds {
-                                sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + "," + ArmSpeed + "," + ArmAngle + ",true")).
+                            if SentTime + max(0.2,RadarRatio/4) < time:seconds {
+                                sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + ",10," + ArmAngle + ",true")).
                                 set SentTime to time:seconds.
                             }
                         }
@@ -3516,17 +3519,13 @@ function Boostback {
 
 
     function ClosingAngle {
-        set EarlyAngle to (4/(1+constant:e^(-2.5*((RadarRatio) - 4.5)))) + 3.
-        set MidAngle to (3/(1+constant:e^(-7*((RadarRatio) - 2)))) + 3.
-        set LateAngle to (2/(1+constant:e^(-7*((RadarRatio) - 0.3)))).
+        set EarlyAngle to (5/(1+constant:e^(-2.5*((RadarRatio) - 4.5)))) + 3.
+        set MidAngle to (8/(1+constant:e^(-7*((RadarRatio) - 2)))) + 3.
+        set LateAngle to (1/(1+constant:e^(-7*((RadarRatio) - 0.3)))).
 
         set angle to LateAngle*MidAngle*EarlyAngle.
         if BoosterLanded set angle to 0.
         return round(angle,2).
-    }
-
-    function ClosingSpeed {
-        return 12.
     }
 
 }
@@ -4498,15 +4497,11 @@ function GetBoosterRotation {
         }
         set varVecFinal to (varVec + varPredctVec)/2.
         set varFinal to vang(varVecFinal, TowerHeadingVector).
-        set varCheckVec to TowerHeadingVector * angleAxis(varFinal, up:vector).
-        if vAng(varVecFinal,TowerHeadingVector) < vAng(varCheckVec,TowerHeadingVector) set varCheckAngle to vAng(varCheckVec,varVecFinal).
-        else set varCheckAngle to -vAng(varCheckVec,varVecFinal).
-        set varFinal to varFinal + varCheckAngle.
 
         if vAng(vCrs(TowerHeadingVector,up:vector),varVecFinal) < 90 set varFinal to -varFinal.
 
         set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,varVecFinal,yellow,"Arm Angle",1.3,true,0.05).
-        set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.05).
+        set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.07).
         set drawGSVec to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + varVecFinal,-cgTgo*vxcl(TowerHeadingVector,GSVec),blue,"GS",1.3,true, 0.05).
         //set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position,varVecFinal,yellow,"Arm Angle",2,true,0.05).
         //set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.1).
