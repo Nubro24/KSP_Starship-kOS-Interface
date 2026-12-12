@@ -1288,6 +1288,7 @@ set cgTiltMin       to 20.
 set cgEndHeight     to 4*Scale.
 set cgHBrakeFrac    to 0.6.
 set cgHLead         to 1.5.
+set cgHLatchFrac to 0.7.
 set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
 else set cgVGateDes to 69 * (Scale*0.65 - 0.04).
@@ -3776,7 +3777,7 @@ function CatchGuidance {
             local vPer is vH - eT*vc.
             local vcP  is max(vc, 0).
             local aNeed is vcP^2/(2*max(D, 0.1)).
-            if not cgHBrakeL and vc > 0 and aNeed >= aHf set cgHBrakeL to true.
+            if not cgHBrakeL and vc > 0 and aNeed >= cgHLatchFrac*aHf set cgHBrakeL to true.
 
             local aAlong is 0.
             if D < cgDLin or vc <= 0 {
@@ -3784,9 +3785,11 @@ function CatchGuidance {
             } else if cgHBrakeL {
                 set aAlong to -aNeed. 
             } else {
+                local latchSpeed is sqrt(2*cgHLatchFrac*aHf*D).
                 local disc is (aHf*tauH)^2 - 2*aHf*D.
-                local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else sqrt(2*aHf*D).
-                set aAlong to (vCr - vc)/tauVh. 
+                local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else latchSpeed.
+                set vCr to min(vCr, latchSpeed).
+                set aAlong to (vCr - vc)/tauVh.
             }
             set aH to eT*aAlong - vPer/tauVh.
         } else {

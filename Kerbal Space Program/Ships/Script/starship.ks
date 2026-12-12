@@ -2105,7 +2105,6 @@ function reHoldX {        // HOLD energy check: straight at AoA hA to the turn s
 
 
 // ---------- CG tuning ----------
-set slThrDes    to 0.75.     // [-]    start throttle of the Klumpp plan
 set slThrMargin to 0.05.     // [-]    upper replan band
 set slFlipThr   to 0.6.     // [-]    throttle during the flip (fixed, only with slFlipThrAuto false; start value otherwise)
 set slFlipThrAuto to true.   // [-]    flip throttle from the plan below instead of the fixed slFlipThr
@@ -2146,7 +2145,22 @@ set slTauHMin  to 15.      // [s]   horizontal stiffness
 set slKvH      to 1.2.    // [-]   horizontal damping
 set slTermTauV to 2.4.
 set slThrRate  to 4.    // [1/s] max throttle change per second
-set reDbgYEnd to 0.
+set slTgoK      to 1.3.      // [-]    burn time = slTgoK*2*dz/S (1 = constant decel, 2 = old Klumpp 4*dz/S) ...
+set slHNeedK    to 0.6.      // [-]    ... but at least the time the horizontal correction needs, planned with this share of ...
+set slHNeedTilt to 25.       // [deg]  ... the horizontal accel at this tilt ...
+set slHNeedMarg to 3.        // [s]    ... plus this margin (attitude response)
+set slGimbModel to true.     // [-]    disturbance estimate with the real thrust vector (measured gimbal deflection + engine spool-up)
+set slGimbSign  to 1.        // [-]    -1 if the debug arrow shows the gimbal deflection the wrong way
+set slGimbAuto  to true.     // [-]    set slGimbSign from the flip (gimbal reading vs own pitch command)
+set slGimbCorr  to 0.
+set slSlewW     to 20.       // [deg/s]  thrust direction shaping near the tower ...
+set slSlewA     to 20.       // [deg/s²] ...
+set slSlewWHi   to 100.      // [deg/s]  ... and from slTiltH ShipHeights up (linear in between)
+set slSlewAHi   to 100.      // [deg/s²]
+set slDebugDraw to false.    // [-]    arrows: green = commanded thrust, yellow = real thrust incl. gimbal
+set slCmdDir    to v(0,0,1).
+set slCmdTip    to v(0,0,0).
+set slThrActual to v(0,0,0).
 set slGActive    to false.
 set slTowerRef  to false.
 set slPhase     to "FLIP".
@@ -2175,6 +2189,35 @@ function slThrustAxis {
     }
     if sumF < 1 return facing:forevector.
     return (ship:position - sumP/sumF):normalized.
+}
+
+function slThrustActual {    // [m/s²] real thrust acceleration: each engine's thrust along its gimbal-deflected axis
+    local fwdVec  is facing:forevector.
+    local topVec  is facing:topvector.
+    local starVec is facing:starvector.
+    local thrustSum is v(0,0,0).
+    for slEngine in SLEngines {
+        if slEngine:hassuffix("thrust") {
+            local engThrust is slEngine:thrust.
+            if engThrust > 0.1 {
+                local engDir is fwdVec.
+                if slGimbModel and slEngine:hassuffix("hasgimbal") {
+                    if slEngine:hasgimbal {
+                        local engGimbal is slEngine:gimbal.
+                        local gimbRange is engGimbal:range.
+                        if engGimbal:hassuffix("limit") set gimbRange to gimbRange*engGimbal:limit/100.
+                        local gimbPitch is engGimbal:pitchangle.                 // [-1..1] actuation
+                        local gimbYaw   is engGimbal:yawangle.
+                        if abs(gimbPitch) > 1.01 or abs(gimbYaw) > 1.01 set gimbRange to 1.   // already degrees
+                        // + pitch actuation turns the nose toward topvector -> the thrust at the tail points toward -topvector
+                        set engDir to (fwdVec - topVec*slGimbSign*tan(gimbPitch*gimbRange) - starVec*slGimbSign*tan(gimbYaw*gimbRange)):normalized.
+                    }
+                }
+                set thrustSum to thrustSum + engDir*engThrust.
+            }
+        }
+    }
+    return thrustSum/max(ship:mass, 0.001).
 }
 
 function slRefPoint {
@@ -15050,6 +15093,7 @@ function ShipLandInit {
     set slLastFw     to facing:forevector.
     set slFlipT0     to time:seconds.
     set slThrot      to slFlipThr.
+    set slGimbCorr   to 0.
     set slFlipU      to slFlipThr.
     set slFlipNext   to 0.
     set slFlipEngF   to 0.
@@ -15082,12 +15126,15 @@ function ShipLandGuidance {
     local gMag is body:mu / body:position:sqrmagnitude.
     local aMax is max(ship:availablethrust / max(ship:mass, 0.001), 0.001).
     local tAx  is slThrustAxis().
+    set slThrActual to slThrustActual().
 
     // --- disturbance ---
     local velS  is slToSurf(velocity:surface).
     local aMeas is (velS - slLastVel)/dt.
     local alpha is dt/(slDistTau + dt).
-    set slDist    to slDist + (aMeas - slLastThrAcc - v(-gMag,0,0) - slDist)*alpha.
+    local thrMeasSurf is slLastThrAcc.
+    if slGimbModel set thrMeasSurf to slToSurf(slThrActual).               // gimbal side force is thrust, not a disturbance
+    set slDist    to slDist + (aMeas - thrMeasSurf - v(-gMag,0,0) - slDist)*alpha.
     set slLastVel to velS.
     local dRaw is slFromSurf(slDist).
     local dVec is upV*vdot(dRaw, upV)*slDistGainV + vxcl(upV, dRaw)*slDistGainH.
@@ -15108,8 +15155,16 @@ function ShipLandGuidance {
     local S  is -(vz + CatchVS).
 
     if not slBInit {
-        set slTgo to slSolveTgo(dz, S, slThrDes*aMax - gMag).
+        local tgoBurn is slTgoK*2*max(dz, 0.1)/max(S, 1).                   // [s] 1: constant decel, 2: old Klumpp 4*dz/S
+        local hAccPlan is slHNeedK*gMag*tan(slHNeedTilt).                   // [m/s²]
+        local hRelNow is vxcl(upV, rel).
+        local hVelNow is vxcl(upV, vel).
+        local hStopPos is hRelNow + hVelNow*(hVelNow:mag/(2*hAccPlan)).    // [m] where braking the horizontal speed ends
+        local tgoHor is hVelNow:mag/hAccPlan + 2*sqrt(hStopPos:mag/hAccPlan) + slHNeedMarg.
+        set slTgo to min(max(tgoBurn, tgoHor), 4*max(dz, 0.1)/max(S, 1)).
         set slBInit to true.
+        set slCmdDir to tAx.
+        set slCmdTip to v(0,0,0).
     } else set slTgo to slTgo - dt.
     if slPhase = "BURN" and slTgo < slTermTauV { set slTerminal to true. set slPhase to "TERM". }
     local tau is max(slTgo, slTermTauV).
@@ -15138,8 +15193,25 @@ function ShipLandGuidance {
     if aH:mag > hMax set aH to aH:normalized*hMax.
     set aThr to upV*aZ + aH.
 
+    // --- thrust direction shaping (rate + accel limited): smooth attitude target -> less gimbal kick ---
+    local thrDirCmd is aThr:normalized.
+    if slPhase <> "FLIP" {
+        local slewFrac is min(1, max(0, dz/(slTiltH*ShipHeight))).
+        local slewRate is slSlewW + (slSlewWHi - slSlewW)*slewFrac.         // [deg/s]
+        local slewAcc  is slSlewA + (slSlewAHi - slSlewA)*slewFrac.         // [deg/s²]
+        local slewErr  is vang(slCmdDir, thrDirCmd).
+        local slewTipDes is v(0,0,0).
+        if slewErr > 0.01 set slewTipDes to vxcl(slCmdDir, thrDirCmd):normalized*min(slewRate, sqrt(2*slewAcc*slewErr)).
+        local slewTipStep is slewTipDes - slCmdTip.
+        if slewTipStep:mag > slewAcc*dt set slewTipStep to slewTipStep:normalized*slewAcc*dt.
+        set slCmdTip to slCmdTip + slewTipStep.                             // [deg/s] speed of the direction tip
+        set slCmdDir to (slCmdDir + slCmdTip*(dt*constant:degtorad)):normalized.
+        set slCmdTip to vxcl(slCmdDir, slCmdTip).
+        set thrDirCmd to slCmdDir.
+    }
+
     // --- thrust direction -> facing (engine-out offset) ---
-    local fwdCmd is rotatefromto(tAx, facing:forevector) * aThr:normalized.
+    local fwdCmd is rotatefromto(tAx, facing:forevector) * thrDirCmd.
     if TargetOLM and RadarAlt < 4*ShipHeight and not (LandSomewhereElse) and Vessel(TargetOLM):distance < 2000 and vAng(facing:forevector, up:vector) < 10 {
         if PadB set RollVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Nose:position).
         else set RollVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position - Nose:position).
@@ -15171,6 +15243,11 @@ function ShipLandGuidance {
         set ship:control:pitch to slFlipSign*min(1, max(-1, slFlipKw*(wRef - slW))).
         set ship:control:yaw to 0.
         set ship:control:roll to 0.
+        if slGimbAuto {                                                      // gimbal reading should follow our pitch command
+            for gimbEng in SLEngines {
+                if gimbEng:hassuffix("hasgimbal") { if gimbEng:hasgimbal and gimbEng:thrust > 0.1 set slGimbCorr to slGimbCorr + gimbEng:gimbal:pitchangle*ship:control:pitch*dt. }
+            }
+        }
         if slFlipThrAuto {
             for flipEng in SLEngines { if flipEng:hassuffix("availablethrust") set slFlipEngF to max(slFlipEngF, flipEng:availablethrust). }
             local flipAccPred is aMax.
@@ -15197,6 +15274,10 @@ function ShipLandGuidance {
 
         if (abs(e) < slHandAng and abs(slW) < slHandRate) or now > slFlipT0 + slFlipTMax {
             set ship:control:neutralize to true.
+            if slGimbAuto and abs(slGimbCorr) > 0.05 {
+                if slGimbCorr > 0 set slGimbSign to 1.
+                else set slGimbSign to -1.
+            }
             set slPhase to "BURN".
             set slBInit to false.  
             lock steering to slSteer.
@@ -15208,7 +15289,9 @@ function ShipLandGuidance {
 
     local aThrExp is tAx * slThrot * aMax.
     set slLastThrAcc to slToSurf(aThrExp).
-    set slLastAtot   to slToSurf(aThrExp + upV*(-gMag) + dVec).
+    local aThrLead is aThrExp.
+    if slPhase <> "FLIP" set aThrLead to slCmdDir * slThrot * aMax.         // lead with the thrust direction the attitude is going to
+    set slLastAtot   to slToSurf(aThrLead + upV*(-gMag) + dVec).
 
     // == Debug ==
     clearScreen.
@@ -15216,6 +15299,12 @@ function ShipLandGuidance {
     if slPhase = "FLIP" print "Flip rate / target rate: " + round(slQ,1) + " / " + round(slWT,1) + " deg/s".
     if slPhase = "FLIP" and slFlipThrAuto print "Flip throttle: " + round(slThrot,2) + " (plan " + round(slFlipU,2) + ") | drift past tower " + round(slFlipXM) + " m".
     print "horizontal Distance: " + round(rel:mag).
+    if slPhase <> "FLIP" print "Gimbal sign " + slGimbSign + " (flip check " + round(slGimbCorr,2) + ")".
+    if slPhase <> "FLIP" print "Gimbal thrust offset: " + round(vang(slThrActual, facing:forevector),1) + " deg | shaping lag " + round(vang(slCmdDir, aThr),1) + " deg | tgo " + round(slTgo,1) + " s".
+    if slDebugDraw {
+        set slDrawThr to vecDraw(v(0,0,0), slCmdDir*ShipHeight, green, "thrust cmd", 1, true, 0.2).
+        set slDrawAct to vecDraw(v(0,0,0), slThrActual:normalized*ShipHeight, yellow, "thrust incl. gimbal", 1, true, 0.2).
+    }
     //set slDrawThr to vecDraw(v(0,0,0), aThr:normalized*ShipHeight, green, "aThr " + slPhase, 1, true, 0.2).
     //set slDrawAx  to vecDraw(v(0,0,0), tAx*ShipHeight, red, "thrust axis", 1, true, 0.2).
 }
