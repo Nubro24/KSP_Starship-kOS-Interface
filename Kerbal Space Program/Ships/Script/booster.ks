@@ -1284,8 +1284,8 @@ set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
 set cgTiltMax       to 32.
-set cgTiltMin       to 24.
-set cgEndHeight     to 3*Scale.
+set cgTiltMin       to 20.
+set cgEndHeight     to 4*Scale.
 set cgHBrakeFrac    to 0.6.
 set cgHLead         to 1.5.
 set cgFloor         to -1.
@@ -3598,7 +3598,7 @@ FUNCTION SteeringCorrections {
 
             if alt:radar < 10000 and not downToThree {
                 set CorrFactor to OldCorrFactor - min(0.2,max(-45,vAng(TheTowerHeadingVector,ApproachVector) - 90)/360).
-                set LngCtrlPID:setpoint to CorrFactor * groundspeed + (airspeed-280)/10.
+                set LngCtrlPID:setpoint to CorrFactor * groundspeed + (airspeed-280)/16.
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
