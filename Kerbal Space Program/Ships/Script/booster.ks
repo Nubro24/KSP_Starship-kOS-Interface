@@ -3068,7 +3068,7 @@ function Boostback {
                 if Vessel(TargetOLM):partsnamed("OLM.B2"):length > 0 set PadB to true.
                 if PadB {
                     set MZHeight to vxcl(vCrs(north:vector, up:vector), vxcl(north:vector, landingzone:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position)):mag.
-                    set TowerHeadingVector to vxcl(Vessel(TargetOLM):up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Vessel(TargetOLM):PARTSNAMED("OLIT.2")[0]:position).
+                    set TowerHeadingVector to vxcl(Vessel(TargetOLM):up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Vessel(TargetOLM):PARTSNAMED("OLIT.2")[0]:position)*angleAxis(-3.8,up:vector).
                     if BoosterType:contains("Block3") {
                         if not RSS 
                             lock RadarAlt to vdot(up:vector, GridFins[0]:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - LiftingPointToGridFinDist - 2.8.
@@ -3141,10 +3141,6 @@ function Boostback {
                         if not BoosterLanded {
                             set ArmAngle to ClosingAngle().
                             set BoosterRot to GetBoosterRotation().
-                            if RadarRatio > 4 set ArmAngle to 75.
-                            else if RadarRatio > 2 set ArmAngle to 30.
-                            else if RadarRatio > 1 set ArmAngle to 15.
-                            else if RadarRatio > 0.5 set ArmAngle to 8.
                         
                             if SentTime + max(0.2,RadarRatio/4) < time:seconds {
                                 sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + ",10," + ArmAngle + ",true")).
@@ -4464,7 +4460,7 @@ function setTowerHeadingVector {
                 else set ArmCenterVec to Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position. 
                 lock RollVector to vxcl(up:vector, ArmCenterVec - BoosterCore:position).
                 if Vessel(TargetOLM):distance < 2100 {
-                    if PadB set TowerHeadingVector to vxcl(Vessel(TargetOLM):up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Vessel(TargetOLM):PARTSNAMED("OLIT.2")[0]:position).
+                    if PadB set TowerHeadingVector to vxcl(Vessel(TargetOLM):up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Vessel(TargetOLM):PARTSNAMED("OLIT.2")[0]:position)*angleAxis(-3.8,up:vector).
                     else set TowerHeadingVector to vxcl(Vessel(TargetOLM):up:vector, Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position - Vessel(TargetOLM):PARTSTITLED("Starship Orbital Launch Integration Tower Base")[0]:position).
                 } else set TowerHeadingVector to angleAxis(-6,up:vector) * vCrs(up:vector, north:vector).
             } else {
@@ -4500,9 +4496,10 @@ function GetBoosterRotation {
 
         if vAng(vCrs(TowerHeadingVector,up:vector),varVecFinal) < 90 set varFinal to -varFinal.
 
-        set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,varVecFinal,yellow,"Arm Angle",1.3,true,0.05).
-        set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.07).
-        set drawGSVec to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + varVecFinal,-cgTgo*vxcl(TowerHeadingVector,GSVec),blue,"GS",1.3,true, 0.05).
+        //set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,varVecFinal,yellow,"Arm Angle",1.3,true,0.05).
+        //set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.07).
+        //set drawTHV2 to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position+5*up:vector,-18*TowerHeadingVector:normalized,red,"THV",1,true, 0.07).
+        //set drawGSVec to vecDraw(Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + varVecFinal,-cgTgo*vxcl(TowerHeadingVector,GSVec),blue,"GS",1.3,true, 0.05).
         //set drawMZA to vecDraw(Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position,varVecFinal,yellow,"Arm Angle",2,true,0.05).
         //set drawTHV to vecDraw(Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position,12*TowerHeadingVector:normalized,red,"THV",1,true, 0.1).
 

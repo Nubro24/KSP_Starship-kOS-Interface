@@ -1857,7 +1857,7 @@ set reAoAMaxT   to 87.
 set reTermPred  to true.    // [-]    bellyflop range: AoA from the glide ratio still needed, incl. the distance the excess horizontal speed still carries
 set reTermKR    to 1.34.    // [-]    bellyflop glide ratio r = k·cot(AoA)
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
-set reTermHEnd  to 2000.    // [m]    bellyflop: below this height the plan flies the landing AoA (LandingAoA, the AoA Trajectories and the landing burn are calibrated with); sim 1000-3000 all fine
+set reTermHEnd  to 1500.    // [m]    bellyflop: below this height the plan flies the landing AoA (LandingAoA, the AoA Trajectories and the landing burn are calibrated with)
 set reTurnMax   to true.   // [-]    true: TURN banks at least the planned turn bank and turns toward the tower heading (+ overshoot) instead of rolling out on the heading-goal line
 set reTurnLateK to 0.5.     // [-]    with reTurnMax: start the TURN later, so the turn would end this share of the line gap at P2 past the heading-goal line (toward the tower line)
 set reCapLead   to true.   // [-]    true: no heading-goal step for the turn-cap in the last reDnLead s before the TURN
@@ -10609,7 +10609,7 @@ function InsertionBurn {
 
         until vdot(facing:forevector, InsDVVec) < 0 or InsDeltaV < 0.2 or time:seconds > tBurnMax or AbortLaunchInProgress {
             BackGroundUpdate().
-            if vang(facing:forevector, InsBVec) < 10 or InsDeltaV < 1.5 {
+            if vang(facing:forevector, InsBVec) < 10 or InsDeltaV < 2.4 {
                 lock throttle to max(min(InsDeltaV / InsMaxAccel, InsBurnAccel / InsMaxAccel), 0.2).
             }
             else lock throttle to 0.
@@ -16818,11 +16818,11 @@ function LandAtOLM {
         set TargetOLM to false.
         if STOCK {
             if ShipType:contains("SN") 
-                set FlipAltitude to 700.
-            else if ShipType:contains("Block1") {
                 set FlipAltitude to 730.
+            else if ShipType:contains("Block1") {
+                set FlipAltitude to 750.
             } else {
-                set FlipAltitude to 680.
+                set FlipAltitude to 720.
             }
         }
         else if KSRSS {
@@ -18157,7 +18157,7 @@ function GetShipRotation {
         set shipPos to Nose:position - facing:forevector * min(ShipHeight,RadarAlt).
 
         if PadB {
-            if Vessel(TargetOLM):distance < 2000 and Vessel(TargetOLM):loaded set TowerHeadingVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Vessel(TargetOLM):PARTSNAMED("OLIT.2")[0]:position).
+            if Vessel(TargetOLM):distance < 2000 and Vessel(TargetOLM):loaded set TowerHeadingVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Vessel(TargetOLM):PARTSNAMED("OLIT.2")[0]:position)*angleAxis(-3.8,up:vector).
             if Vessel(TargetOLM):distance < 2000 and Vessel(TargetOLM):loaded and vAng(shipPos-Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position,TowerHeadingVector) < 80 {
                 set varVec to vxcl(up:vector, shipPos - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + vxcl(TowerHeadingVector,GSVec)) * min(1,RadarRatio).
                 if defined myFuturePos set varVec to vxcl(up:vector, vxcl(TowerHeadingVector,myFuturePos)*0.5 * min(1,RadarRatio) - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position + shipPos).
