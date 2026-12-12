@@ -1782,7 +1782,7 @@ set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift i
 // --- geometry (knobs to test) ---
 set reD1        to 20000.   // [m]    P1: the TURN ends on the final line this far before the target (only used if reD1Gap < 0)
 set reD1Gap     to 1000.    // [m]    P1 = P2 + this (P1 follows P2). A fixed P1 far out (22 km) capped the turn; sim: 8-19° more turned at the same P2 accuracy. -1 = use reD1
-set reD2        to 4000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD2        to 3600.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.6.    // [-]    ... and at least this x the predicted handover altitude
 set reKHdg      to 0.75.     // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
 set reLngPerDeg to 10.       // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
@@ -1820,7 +1820,7 @@ set reKLate     to 1.5.     // [-]    no TURN by k·reVTerm (or by half of P1): 
 set reAoAHold   to aoa.      // [deg]  HOLD flies this AoA (efficient, stays high) while a predicted range surplus is within the tolerance
 set reKTolR     to 0.24.     // [-]    ... tolerance = reXTol + k·(distance left to P2); a predicted shortfall is always corrected at once
 set reKBurn     to 0.42.     // [-]    ... and never more surplus than this share of what max AoA could still burn off
-set reKMarg     to 0.03.     // [-]    energy reserve: HOLD plans to reach P2 with k·(distance left) to spare; TURN/FINAL burn it off if not needed
+set reKMarg     to 0.024.     // [-]    energy reserve: HOLD plans to reach P2 with k·(distance left) to spare; TURN/FINAL burn it off if not needed
 set reQStart    to 0.002.   // [atm]  guidance only starts above this dynamic pressure (no start on burn/RCS/warp accelerations)
 // --- forward sim ---
 set reSimDtMax  to 8.      // [s]    max step
@@ -1830,7 +1830,7 @@ set reSimNMax   to 50.     // [-]    max steps per sim
 set reSimStretch to 0.4.   // [-]    after this share of reSimNMax the steps get coarser (up to 4×), so the sim still reaches its end
 set reTauAero   to 5.       // [s]    filter of the axial/normal force ratio
 // --- after the turn (FINAL) ---
-set reFinPhi    to 70.      // [deg]  max bank in FINAL
+set reFinPhi    to 80.      // [deg]  max bank in FINAL
 set reFinTv     to 10.      // [s]    FINAL lateral-speed loop time constant (≥ ~1.5× the bank response lag)
 set reFinTp     to 20.      // [s]    FINAL position loop time constant (≈ 2·reFinTv for ζ ≈ 0.7)
 set reFinLead   to 6.       // [s]    FINAL: lateral speed predicted this far ahead from the measured lateral accel (bank lag)
@@ -1851,19 +1851,19 @@ set reTauC      to 12.       // [s]    bellyflop: lateral position time constant
 set reTermTv    to 10.       // [s]    bellyflop: lateral speed loop time constant
 set reTermLead  to 4.       // [s]    bellyflop: lateral speed predicted this far ahead from the measured lateral accel (attitude lag)
 set reTermKS    to 0.4.     // [-]    bellyflop: share of the lateral accel the stopping-distance limit plans with
-set reYawLimT   to 75.      // [deg]  bellyflop: yaw beyond the roll coordination the lateral loop plans with
+set reYawLimT   to 90.      // [deg]  bellyflop: yaw beyond the roll coordination the lateral loop plans with
 set reAoAMinT   to 74.
 set reAoAMaxT   to 87.
 set reTermPred  to true.    // [-]    bellyflop range: AoA from the glide ratio still needed, incl. the distance the excess horizontal speed still carries
-set reTermKR    to 1.34.    // [-]    bellyflop glide ratio r = k·cot(AoA)
+set reTermKR    to 1.04.    // [-]    bellyflop glide ratio r = k·cot(AoA)
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
-set reTermHEnd  to 2430.    // [m]    bellyflop: below this height the plan flies the landing AoA (LandingAoA, the AoA Trajectories and the landing burn are calibrated with)
+set reTermHEnd  to 2400.    // [m]    bellyflop: below this height the plan flies the landing AoA (LandingAoA, the AoA Trajectories and the landing burn are calibrated with)
 set reTurnMax   to true.   // [-]    true: TURN banks at least the planned turn bank and turns toward the tower heading (+ overshoot) instead of rolling out on the heading-goal line
 set reTurnLateK to 0.5.     // [-]    with reTurnMax: start the TURN later, so the turn would end this share of the line gap at P2 past the heading-goal line (toward the tower line)
 set reCapLead   to true.   // [-]    true: no heading-goal step for the turn-cap in the last reDnLead s before the TURN
 set reFinLMin   to 2.       // [m/s²] FINAL: bank command fades out below this lift (at AoA 80 the lift went to 0 and the lateral loop swung the yaw from -51 to +19 just before handover)
-set reGamMinT   to 40.      // [deg] shallowest allowed descent angle
-set reVhFloor   to 40.      // [m/s] max hV never goes below this
+set reGamMinT   to 42.      // [deg] shallowest allowed descent angle
+set reVhFloor   to 42.      // [m/s] max hV never goes below this
 set reKpV       to 0.5.     // [deg/(m/s)] speed feedback
 set reKiV       to 0.05.    // [deg/m]     trim learning
 set reAoARateT  to 2.       // [deg/s] AoA rate in the bellyflop
@@ -2114,7 +2114,7 @@ set slFlipThrRef to 0.6.     // [-]    throttle slFlipAlpha was tuned at
 set slFlipAeroA  to 0.3.     // [-]    share of slFlipAlpha that comes from the flaps, not the gimbal
 set slFlipTCorr  to 8.       // [s]    wanted burn time after the flip (to correct the position) ...
 set slFlipTCMin  to 6.       // [s]    ... at least this, even if it pushes past slFlipXLong
-set slFlipXLong  to 30*Scale. // [m]   allowed drift past the tower after the flip (x + vx*slFlipTH)
+set slFlipXLong  to ShipHeight. // [m]   allowed drift past the tower after the flip (x + vx*slFlipTH)
 set slFlipTH     to 2.       // [s]    drift look-ahead after the flip (the burn needs about this to stop the push)
 set slFlipKN     to 0.9.     // [-]    cross-flow normal force (share of the measured drag at flip start)
 set slFlipPlanDt to 0.25.    // [s]    replan period
@@ -2125,7 +2125,7 @@ set slFlipNext   to 0.
 set slFlipEngF   to 0.
 set slFlipHDir   to v(1,0,0).
 set slFlipAlpha to 33.       // [deg/s²] usable pitch angular accel
-set slFlipWMax  to 50.       // [deg/s] max flip rate
+set slFlipWMax  to 45.       // [deg/s] max flip rate
 set slFlipKw    to 0.12.     // [1/(deg/s)] rate-loop gain
 set slFlipKA    to 0.6.      // [-]    share of slFlipAlpha the braking curve plans with (margin for less pitch authority)
 set slFlipLead  to 0.8.      // [s]    braking starts this much earlier (gimbal / engine response lag)
@@ -2133,18 +2133,18 @@ set slFlipTMax  to 8.        // [s]    hand over to SteeringManager after this f
 set slFlipSign  to 1.
 set slHandAng   to 6.        // [deg]  hand-over to SteeringManager below this error ...
 set slHandRate  to 4.        // [deg/s] ... and below this rate
-set slLead      to 0.4.
+set slLead      to 0.5.
 set slDistTau   to 0.7.
 set slDistGainV to 0.5.
-set slDistGainH to 0.
-set slTiltMax   to 55.
-set slTiltMin   to 8.
-set slTiltH     to 4.        // [ShipHeights] damp start
+set slDistGainH to 0.14.
+set slTiltMax   to 45.
+set slTiltMin   to 16.
+set slTiltH     to 8.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
-set slTauHMin  to 12.      // [s]   horizontal stiffness 
-set slKvH      to 1.4.    // [-]   horizontal damping
-set slTermTauV to 2.2.
+set slTauHMin  to 15.      // [s]   horizontal stiffness 
+set slKvH      to 1.2.    // [-]   horizontal damping
+set slTermTauV to 2.4.
 set slThrRate  to 4.    // [1/s] max throttle change per second
 set reDbgYEnd to 0.
 set slGActive    to false.
@@ -2202,82 +2202,82 @@ function slSolveTgo {
 }
 
 function slFlipPlan {     // flip throttle (v11): predict the rest of the flip, put thrust where it brakes most per metre of push
-    // 2D in the flip plane: xP along slFlipHDir (+ = past the tower), z = height above the catch point
+    // 2D in the flip plane: fpPosX along slFlipHDir (+ = past the tower), fpPosZ = height above the catch point
     // step k at throttle u: dvx = a*u*sin(phi)*dt, dvz = a*u*cos(phi)*dt -> thrust late in the flip (phi small) brakes, early it pushes
-    parameter pE, pW, pPh0, pPhF, pX, pZ, pVx, pVz, pA, pD0, pULo.
-    local gM  is body:mu/body:position:sqrmagnitude.
-    local dts is slFlipDts.
-    local e0  is max(pE, 0.001).
-    local xP is pX.  local z is pZ.  local vx is pVx.  local vz is pVz.
-    local e is pE.  local w is pW.  local tP is 0.
-    local V0  is max(1, sqrt(vx^2 + vz^2)).
-    local sb0 is max(0.05, 1 - ((sin(pPh0)*(-vx) + cos(pPh0)*(-vz))/V0)^2).
-    local aU  is slFlipAlpha*min(1, slFlipAeroA + (1 - slFlipAeroA)*pULo/slFlipThrRef).
-    local tEnd is max(dts, slFlipTMax - (time:seconds - slFlipT0)).
-    local lH is list().  local lC is list().  local lT is list().
-    until e <= 0.5*slHandAng or tP >= tEnd {
-        local ph is pPhF + (pPh0 - pPhF)*max(0, e)/e0.
-        local sx is sin(ph).  local cz is cos(ph).
-        local V  is max(1, sqrt(vx^2 + vz^2)).
-        local wx is -vx/V.  local wz is -vz/V.                              // relative wind direction
-        local cb is sx*wx + cz*wz.
-        local qD is pD0*(V/V0)^2.
-        local nN is slFlipKN*qD*max(0, 1 - cb^2)/sb0.                       // [m/s²] cross-flow normal force (belly)
-        local nx is wx - cb*sx.  local nz is wz - cb*cz.
-        local nm is max(0.001, sqrt(nx^2 + nz^2)).
-        local ax is pULo*pA*sx + nN*nx/nm + 0.12*qD*wx.
-        local az is pULo*pA*cz - gM + nN*nz/nm + 0.12*qD*wz.
-        set xP  to xP + vx*dts + 0.5*ax*dts^2.
-        set z  to z + vz*dts + 0.5*az*dts^2.
-        set vx to vx + ax*dts.
-        set vz to vz + az*dts.
-        lH:add(sx).  lC:add(cz).  lT:add(tP).
-        local eL is max(0, e - max(0, w)*slFlipLead).                      // same rate law as the flip
-        local wR is min(slFlipWMax, sqrt(2*slFlipKA*aU*eL)).
-        set w to w + max(-aU*dts, min(aU*dts, wR - w)).
-        set e to e - w*dts.
-        set tP to tP + dts.
+    parameter pAngErr, pRate, pPhi0, pPhiF, pPosX, pPosZ, pVelX, pVelZ, pAccMax, pDrag0, pThrLo.
+    local fpGrav  is body:mu/body:position:sqrmagnitude.
+    local fpStep is slFlipDts.
+    local fpAng0  is max(pAngErr, 0.001).
+    local fpPosX is pPosX.  local fpPosZ is pPosZ.  local fpVelX is pVelX.  local fpVelZ is pVelZ.
+    local fpAngLeft is pAngErr.  local fpRate is pRate.  local fpTime is 0.
+    local fpSpeed0  is max(1, sqrt(fpVelX^2 + fpVelZ^2)).
+    local fpSinB0 is max(0.05, 1 - ((sin(pPhi0)*(-fpVelX) + cos(pPhi0)*(-fpVelZ))/fpSpeed0)^2).
+    local fpAlphaU  is slFlipAlpha*min(1, slFlipAeroA + (1 - slFlipAeroA)*pThrLo/slFlipThrRef).
+    local fpTimeEnd is max(fpStep, slFlipTMax - (time:seconds - slFlipT0)).
+    local fpListSin is list().  local fpListCos is list().  local fpListTime is list().
+    until fpAngLeft <= 0.5*slHandAng or fpTime >= fpTimeEnd {
+        local fpPhi is pPhiF + (pPhi0 - pPhiF)*max(0, fpAngLeft)/fpAng0.
+        local fpSinPhi is sin(fpPhi).  local fpCosPhi is cos(fpPhi).
+        local fpSpeed  is max(1, sqrt(fpVelX^2 + fpVelZ^2)).
+        local fpWindX is -fpVelX/fpSpeed.  local fpWindZ is -fpVelZ/fpSpeed.                              // relative wind direction
+        local fpCosBeta is fpSinPhi*fpWindX + fpCosPhi*fpWindZ.
+        local fpDragAcc is pDrag0*(fpSpeed/fpSpeed0)^2.
+        local fpNormAcc is slFlipKN*fpDragAcc*max(0, 1 - fpCosBeta^2)/fpSinB0.                       // [m/s²] cross-flow normal force (belly)
+        local fpNormX is fpWindX - fpCosBeta*fpSinPhi.  local fpNormZ is fpWindZ - fpCosBeta*fpCosPhi.
+        local fpNormMag is max(0.001, sqrt(fpNormX^2 + fpNormZ^2)).
+        local fpAccX is pThrLo*pAccMax*fpSinPhi + fpNormAcc*fpNormX/fpNormMag + 0.12*fpDragAcc*fpWindX.
+        local fpAccZ is pThrLo*pAccMax*fpCosPhi - fpGrav + fpNormAcc*fpNormZ/fpNormMag + 0.12*fpDragAcc*fpWindZ.
+        set fpPosX  to fpPosX + fpVelX*fpStep + 0.5*fpAccX*fpStep^2.
+        set fpPosZ  to fpPosZ + fpVelZ*fpStep + 0.5*fpAccZ*fpStep^2.
+        set fpVelX to fpVelX + fpAccX*fpStep.
+        set fpVelZ to fpVelZ + fpAccZ*fpStep.
+        fpListSin:add(fpSinPhi).  fpListCos:add(fpCosPhi).  fpListTime:add(fpTime).
+        local fpAngBrake is max(0, fpAngLeft - max(0, fpRate)*slFlipLead).                      // same rate law as the flip
+        local fpRateRef is min(slFlipWMax, sqrt(2*slFlipKA*fpAlphaU*fpAngBrake)).
+        set fpRate to fpRate + max(-fpAlphaU*fpStep, min(fpAlphaU*fpStep, fpRateRef - fpRate)).
+        set fpAngLeft to fpAngLeft - fpRate*fpStep.
+        set fpTime to fpTime + fpStep.
     }
-    local n is lH:length.
-    if n = 0 return pULo.
-    local tF is tP.
-    local xM is xP + vx*slFlipTH.                                            // [m]  drift past the tower after the flip
-    local S  is -(vz + CatchVS).
-    local g1 is S - 2*z/slFlipTCorr.                                        // > 0: burn time after the flip < slFlipTCorr
-    local g2 is S - 2*z/slFlipTCMin.
-    local U is list().
-    for i in range(n) { U:add(pULo). }
+    local fpSteps is fpListSin:length.
+    if fpSteps = 0 return pThrLo.
+    local fpTimeFlip is fpTime.
+    local fpDrift is fpPosX + fpVelX*slFlipTH.                                            // [m]  drift past the tower after the flip
+    local fpSinkS  is -(fpVelZ + CatchVS).
+    local fpSlowGap is fpSinkS - 2*fpPosZ/slFlipTCorr.                                        // > 0: burn time after the flip < slFlipTCorr
+    local fpSlowGapMin is fpSinkS - 2*fpPosZ/slFlipTCMin.
+    local fpThrList is list().
+    for fpIdx in range(fpSteps) { fpThrList:add(pThrLo). }
     // 1) slow down: raise the latest (most upright) steps first, until the burn time is enough or the push reaches slFlipXLong
-    local k is n - 1.
-    until k < 0 or g1 <= 0 {
-        local r   is tF - lT[k] - 0.5*dts.
-        local gx  is pA*dts*lH[k]*(r + slFlipTH).
-        local g1k is pA*dts*lC[k]*(1 + 2*r/slFlipTCorr).
-        local g2k is pA*dts*lC[k]*(1 + 2*r/slFlipTCMin).
-        local duS is min(1 - pULo, g1/max(0.000001, g1k)).
-        local duX is 9.
-        if gx > 0.000001 set duX to max(0, (slFlipXLong - xM)/gx).
-        if g2 > 0 set duX to max(duX, g2/max(0.000001, g2k)).               // slFlipTCMin beats the overshoot limit
-        local du is min(duS, duX).
-        set U[k] to U[k] + du.
-        set g1 to g1 - du*g1k.
-        set g2 to g2 - du*g2k.
-        set xM to xM + du*gx.
-        if du < duS - 0.000001 break.
-        set k to k - 1.
+    local fpStepIdx is fpSteps - 1.
+    until fpStepIdx < 0 or fpSlowGap <= 0 {
+        local fpTimeRest   is fpTimeFlip - fpListTime[fpStepIdx] - 0.5*fpStep.
+        local fpGainDrift  is pAccMax*fpStep*fpListSin[fpStepIdx]*(fpTimeRest + slFlipTH).
+        local fpGainSlow is pAccMax*fpStep*fpListCos[fpStepIdx]*(1 + 2*fpTimeRest/slFlipTCorr).
+        local fpGainSlowMin is pAccMax*fpStep*fpListCos[fpStepIdx]*(1 + 2*fpTimeRest/slFlipTCMin).
+        local fpDuSlow is min(1 - pThrLo, fpSlowGap/max(0.000001, fpGainSlow)).
+        local fpDuDrift is 9.
+        if fpGainDrift > 0.000001 set fpDuDrift to max(0, (slFlipXLong - fpDrift)/fpGainDrift).
+        if fpSlowGapMin > 0 set fpDuDrift to max(fpDuDrift, fpSlowGapMin/max(0.000001, fpGainSlowMin)).               // slFlipTCMin beats the overshoot limit
+        local fpDu is min(fpDuSlow, fpDuDrift).
+        set fpThrList[fpStepIdx] to fpThrList[fpStepIdx] + fpDu.
+        set fpSlowGap to fpSlowGap - fpDu*fpGainSlow.
+        set fpSlowGapMin to fpSlowGapMin - fpDu*fpGainSlowMin.
+        set fpDrift to fpDrift + fpDu*fpGainDrift.
+        if fpDu < fpDuSlow - 0.000001 break.
+        set fpStepIdx to fpStepIdx - 1.
     }
     // 2) reach: still short of the tower -> raise the earliest (most tilted) steps
-    set k to 0.
-    until k >= n or xM >= 0 {
-        local r  is tF - lT[k] - 0.5*dts.
-        local gx is pA*dts*lH[k]*(r + slFlipTH).
-        local du is min(1 - U[k], -xM/max(0.000001, gx)).
-        set U[k] to U[k] + du.
-        set xM to xM + du*gx.
-        set k to k + 1.
+    set fpStepIdx to 0.
+    until fpStepIdx >= fpSteps or fpDrift >= 0 {
+        local fpTimeRest  is fpTimeFlip - fpListTime[fpStepIdx] - 0.5*fpStep.
+        local fpGainDrift is pAccMax*fpStep*fpListSin[fpStepIdx]*(fpTimeRest + slFlipTH).
+        local fpDu is min(1 - fpThrList[fpStepIdx], -fpDrift/max(0.000001, fpGainDrift)).
+        set fpThrList[fpStepIdx] to fpThrList[fpStepIdx] + fpDu.
+        set fpDrift to fpDrift + fpDu*fpGainDrift.
+        set fpStepIdx to fpStepIdx + 1.
     }
-    set slFlipXM  to xM.
-    return U[0].
+    set slFlipXM  to fpDrift.
+    return fpThrList[0].
 }
 
 
@@ -13408,9 +13408,13 @@ function ReEntryAndLand {
                         if vAng(TowerHeadingVector, vCrs(Vessel(TargetedOLM):up:vector,vxcl(Vessel(TargetedOLM):up:vector,velocity:surface))) > 90 set bank to -1.
                         else set bank to 1.
                         //set TowerHeadDraw to vecDraw(HeaderTank:position,TowerHeadingVector,red,"Tower",2,true,0.2).
-                        if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector) < 46 set TowerHeading to "North".
-                        else if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector) > 134 set TowerHeading to "South".
-                        else if vAng(TowerHeadingVector, vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 42 set TowerHeading to "East".
+                        if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector) < 23 set TowerHeading to "North".
+                        if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector + vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "North-East".
+                        if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector - vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "North-West".
+                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector) > 23 set TowerHeading to "South".
+                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector + vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) > 23 set TowerHeading to "South-East".
+                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector - vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) > 23 set TowerHeading to "South-West".
+                        else if vAng(TowerHeadingVector, vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "East".
                         else set TowerHeading to "West".
                         set dbactive to true.
                         set Vessel(TargetedOLM):loaddistance:landed:unpack to 2200.
@@ -13447,7 +13451,7 @@ function ReEntryAndLand {
 
         LngLatError().
 
-        when alt:radar < ship:body:atm:height * 1.1 then {
+        when alt:radar < ship:body:atm:height * 1.01 then {
             set ReentryVector to ReEntrySteering().
             ReRawSteerInit().
             when true then { if rsActive ReRawSteer(result). return rsActive. }
@@ -14737,7 +14741,7 @@ function ReGuidUpdate {
                 when vAng(facing:forevector, up:vector) < 5 and Vessel(TargetOLM):distance < 2000 then {
                     HUDTEXT("Distance Check 1", 3, 2, 15, white, false).
                     if PadB {
-                        if vxcl(up:vector, Tank:position - Vessel(TargetOLM):partstitled("Starship Orbital Launch Mount 2")[0]:position):mag + LngLatOffset > 3*ShipHeight and vAng(vxcl(up:vector, Vessel(TargetOLM):partstitled("Starship Orbital Launch Mount 2")[0]:position - Tank:position), LandingForwardDirection) < 60 {
+                        if vxcl(up:vector, Tank:position - Vessel(TargetOLM):partstitled("Starship Orbital Launch Mount 2")[0]:position):mag + 0.5*LngLatOffset > 4.2*ShipHeight {
                             set LandSomewhereElse to true.
                             set cAbort to true.
                             SetRadarAltitude().
@@ -14795,8 +14799,8 @@ function ReGuidUpdate {
                 if not (TargetOLM = "false") and not (LandSomewhereElse) and not (FindNewTarget) {
                     if PadB {
                         if (ShipType:contains("Block3")) and not AFTONLY {
-                            if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 8.1.
-                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 10.0.
+                            if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 10.1.
+                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 12.0.
                         }
                         else if (ShipType:contains("Block2")) and not AFTONLY {
                             if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 10.1.
@@ -14869,20 +14873,19 @@ function ReGuidUpdate {
                         set SentTime to time:seconds.
                         set updateShipRot to time:seconds.
                         set curShipRot to ShipRot.
-                        when RadarAlt < 7 * ShipHeight and RadarAlt > 0.06 * ShipHeight then {
+                        when RadarAlt < 7 * ShipHeight and RadarAlt > 0.09 * ShipHeight then {
                             set angle to ClosingAngle().
-                            set speed to ClosingSpeed().
                             if updateShipRot + 0.5 < time:seconds {
                                 set curShipRot to ShipRot.
                                 set updateShipRot to time:seconds.
                             }
                             if SentTime + 0.25 < time:seconds {
-                                sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + "," + speed + "," + angle + ",true")).
+                                if not ShipLanded sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + ", 10," + angle + ",true")).
                                 set SentTime to time:seconds.
                             }
                             if not ShipLanded preserve.
                         }
-                            when RadarAlt <  0.04 * ShipHeight then {
+                            when RadarAlt <  0.06 * ShipHeight then {
                                 set curShipRot to ShipRot.
                                 sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + ",12,24,false")).
                                 sendMessage(Vessel(TargetOLM), ("CloseArms")).
@@ -14943,15 +14946,15 @@ function ReGuidUpdate {
             until verticalspeed > CatchVS and RadarAlt < 0.6 * Scale and ship:groundspeed < 2.5*Scale or AngleAbort or ((ship:status = "LANDED" or ship:status = "SPLASHED") and verticalspeed > -0.1) {
                 SendPing().
                 if config:ipu < 1500 set config:ipu to 1800.
-                if ship:body:atm:sealevelpressure > 0.5 {
-                    if ErrorVector:MAG > (Scale * 2 * RadarAlt + 25) and RadarAlt > 55 and not (LandSomewhereElse) or RadarAlt < -1.2*Scale and not (LandSomewhereElse) or verticalspeed > -15 and ErrorVector:MAG > 15 * Scale {
+                if ship:body:atm:sealevelpressure > 0.5 and not GfC {
+                    if ErrorVector:MAG > (2 * RadarAlt + 20) and RadarAlt > 55 and not (LandSomewhereElse) or RadarAlt < -1.2*Scale and not (LandSomewhereElse) {
                         set LandSomewhereElse to true.
                         HUDTEXT("Distance Abort..", 3, 2, 20, yellow, false).
                         SetRadarAltitude().
                         LogToFile("Uh oh... Landing Off-Target").
                     }
                 }
-                else {
+                else if not GfC {
                     if ErrorVector:MAG > 2 * RadarAlt + 10 and not LandSomewhereElse and RadarAlt < 250 {
                         set LandSomewhereElse to true.
                         HUDTEXT("Relative Distance Abort..", 3, 2, 20, yellow, false).
@@ -15017,9 +15020,9 @@ function ReGuidUpdate {
 
 //------------------Landing Loop-----------------------///
 function ClosingAngle {
-    set angle1 to (8/(1+constant:e^(-2*((RadarRatio) - 3.2)))) + 4.
-    set angle2 to (4/(1+constant:e^(-8*((RadarRatio) - 1.1)))) + 3.
-    set angle3 to (1/(1+constant:e^(-12*((RadarRatio) - 0.1)))).
+    set angle1 to (6/(1+constant:e^(-2*((RadarRatio) - 4.2)))) + 3.
+    set angle2 to (8/(1+constant:e^(-7*((RadarRatio) - 2.1)))) + 3.
+    set angle3 to (1/(1+constant:e^(-9*((RadarRatio) - 0.2)))).
     set angle to angle1*angle2*angle3.
     if angle > 80 set angle to 80.
     
@@ -15028,11 +15031,6 @@ function ClosingAngle {
     return round(angle,1).
 }
 
-function ClosingSpeed {
-    set speed to 14. //probably doesnt matter >10
-
-    return round(speed,1).
-}
 
 
 function ShipLandInit {
@@ -15167,33 +15165,33 @@ function ShipLandGuidance {
         if e < 0 set sE to -1.
         local eL is abs(e).
         if slW*sE > 0 set eL to max(0, abs(e) - abs(slW)*slFlipLead).       // brake earlier by the response lag
-        local aU is slFlipAlpha.
-        if slFlipThrAuto set aU to slFlipAlpha*min(1, slFlipAeroA + (1 - slFlipAeroA)*slThrot/slFlipThrRef).   // less thrust = less gimbal torque
-        local wRef is sE*min(slFlipWMax, sqrt(2*slFlipKA*aU*eL)).           // [deg/s] signed: also brings it back after an overshoot
+        local flipAlphaU is slFlipAlpha.
+        if slFlipThrAuto set flipAlphaU to slFlipAlpha*min(1, slFlipAeroA + (1 - slFlipAeroA)*slThrot/slFlipThrRef).   // less thrust = less gimbal torque
+        local wRef is sE*min(slFlipWMax, sqrt(2*slFlipKA*flipAlphaU*eL)).           // [deg/s] signed: also brings it back after an overshoot
         set ship:control:pitch to slFlipSign*min(1, max(-1, slFlipKw*(wRef - slW))).
         set ship:control:yaw to 0.
         set ship:control:roll to 0.
         if slFlipThrAuto {
-            for eng in SLEngines { if eng:hassuffix("availablethrust") set slFlipEngF to max(slFlipEngF, eng:availablethrust). }
-            local aP is aMax.
-            local tStag is 0.9.
-            if (defined staggerDelay) set tStag to staggerDelay.
-            if now < slFlipT0 + tStag + 0.3 set aP to max(aMax, slFlipEngF*SLEngines:length/max(ship:mass, 0.001)).   // engines still coming up
-            local uLo is max(ThrottleMin, slFlipThrMin).
+            for flipEng in SLEngines { if flipEng:hassuffix("availablethrust") set slFlipEngF to max(slFlipEngF, flipEng:availablethrust). }
+            local flipAccPred is aMax.
+            local flipStagTime is 0.9.
+            if (defined staggerDelay) set flipStagTime to staggerDelay.
+            if now < slFlipT0 + flipStagTime + 0.3 set flipAccPred to max(aMax, slFlipEngF*SLEngines:length/max(ship:mass, 0.001)).   // engines still coming up
+            local flipThrLo is max(ThrottleMin, slFlipThrMin).
             if now >= slFlipNext {
                 set slFlipNext to now + slFlipPlanDt.
-                local relH is vxcl(upV, slRefPoint() - tgt).
-                local vS is velocity:surface.
-                local ph0 is arctan2(vdot(tAx, slFlipHDir), vdot(tAx, upV)).
-                local phF is arctan2(vdot(fwdCmd, slFlipHDir), vdot(fwdCmd, upV)).
-                local dMeas is max(0.5, vdot(slFromSurf(slDist), -vS:normalized)).
-                set slFlipU to slFlipPlan(abs(e), slW*sE, ph0, phF, vdot(relH, slFlipHDir), dz, vdot(vS, slFlipHDir), vdot(vS, upV), aP, dMeas, uLo).
+                local flipRelHor is vxcl(upV, slRefPoint() - tgt).
+                local flipVelSurf is velocity:surface.
+                local flipPhi0 is arctan2(vdot(tAx, slFlipHDir), vdot(tAx, upV)).
+                local flipPhiF is arctan2(vdot(fwdCmd, slFlipHDir), vdot(fwdCmd, upV)).
+                local flipDragMeas is max(0.5, vdot(slFromSurf(slDist), -flipVelSurf:normalized)).
+                set slFlipU to slFlipPlan(abs(e), slW*sE, flipPhi0, flipPhiF, vdot(flipRelHor, slFlipHDir), dz, vdot(flipVelSurf, slFlipHDir), vdot(flipVelSurf, upV), flipAccPred, flipDragMeas, flipThrLo).
             }
-            local need is 0.                                                // authority: brake the current rate with the throttle-dependent pitch accel
-            if slW*sE > 0 set need to slW^2/(2*max(1, abs(e) - slHandAng))/slFlipKA.
-            local uAuth is slFlipThrRef*(need/slFlipAlpha - slFlipAeroA)/(1 - slFlipAeroA).
-            local uC is min(1, max(uLo, max(slFlipU, uAuth))).
-            set slThrot to slThrot + max(-slThrRate*dt, min(slThrRate*dt, uC - slThrot)).
+            local flipAlphaNeed is 0.                                                // authority: brake the current rate with the throttle-dependent pitch accel
+            if slW*sE > 0 set flipAlphaNeed to slW^2/(2*max(1, abs(e) - slHandAng))/slFlipKA.
+            local flipThrAuth is slFlipThrRef*(flipAlphaNeed/slFlipAlpha - slFlipAeroA)/(1 - slFlipAeroA).
+            local flipThrCmd is min(1, max(flipThrLo, max(slFlipU, flipThrAuth))).
+            set slThrot to slThrot + max(-slThrRate*dt, min(slThrRate*dt, flipThrCmd - slThrot)).
         }
         else set slThrot to slFlipThr.
 
@@ -16986,8 +16984,8 @@ function LandAtOLM {
                                     if PadB set TowerHeadingVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Vessel(TargetOLM):PARTSTITLED("Starship Orbital Launch Tower 2")[0]:position).
                                     else set TowerHeadingVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position - Vessel(TargetOLM):PARTSTITLED("Starship Orbital Launch Integration Tower Base")[0]:position).
                                     sendMessage(Vessel(TargetOLM), "MechazillaHeight,0.5,2").
-                                    if PadB sendMessage(Vessel(TargetOLM), "MechazillaArms,9.8,10,90,true").
-                                    else sendMessage(Vessel(TargetOLM), "MechazillaArms,8.5,10,90,true").
+                                    if not ShipLanded {if PadB sendMessage(Vessel(TargetOLM), "MechazillaArms,9.8,10,90,true").
+                                    else sendMessage(Vessel(TargetOLM), "MechazillaArms,8.5,10,90,true").}
                                     sendMessage(Vessel(TargetOLM), "MechazillaPushers,0,1,12,false").
                                     sendMessage(Vessel(TargetOLM), "MechazillaStabilizers,0").
                                     if RSS and PadB {
