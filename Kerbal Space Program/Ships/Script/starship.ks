@@ -1801,7 +1801,7 @@ set reAimFull   to 4.       // [-]    every n-th HOLD plan uses the full bracket
 // --- heading goal (rotation of the final line toward the ship) ---
 set reRelaxStepMax to 6.   // [deg]  max heading-goal step per plan (the time-scaled steps reached 8-9° and cycled)
 set reMaxTurn   to true.    // [-]    max turn: the heading goal goes back down (bigger turn) whenever the best-range prediction has a surplus, down to an overshoot past the tower line
-set reHdgOverMax to 0.      // [deg]  max overshoot past the tower line (the bellyflop turns it back)
+set reHdgOverMax to 5.      // [deg]  max overshoot past the tower line (the bellyflop turns it back)
 set reHdgOverK  to 0.15.    // [-]    overshoot = min(reHdgOverMax, k · tower rotation)  (15° -> 2.3°, 25° -> 3.8°, >= 33° -> 5°)
 set reMxMrg     to 3000.    // [m]    range kept in reserve (beyond reXTol) before a surplus is turned into more heading
 set reD2Rest    to 0.       // [m/deg] P2 moves this much further out per degree left to the bellyflop (was 40: the lateral correction costs the bellyflop range, it doesn't need more distance)
