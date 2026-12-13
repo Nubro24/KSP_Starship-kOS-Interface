@@ -547,6 +547,7 @@ if RSS {         // Real Solar System
             set FuelVentCutOffValue to FuelVentCutOffValue * 5.310536.
         }
         if core:part:name:contains("FNB") set FuelVentCutOffValue to FuelVentCutOffValue * 1.1.
+        else if core:part:name:contains("SN") set FuelVentCutOffValue to FuelVentCutOffValue * 0.5.
     }
     set ArmsHeight to 138.16.
     set OrbitPrecision to 250.
@@ -598,6 +599,7 @@ else if KSRSS {      // 2.5-2.7x scaled Kerbin
             set FuelVentCutOffValue to FuelVentCutOffValue * 5.310536.
         }
         if core:part:name:contains("FNB") set FuelVentCutOffValue to FuelVentCutOffValue * 1.1.
+        else if core:part:name:contains("SN") set FuelVentCutOffValue to FuelVentCutOffValue * 0.5.
     }
     set ArmsHeight to 86.35.
     set OrbitPrecision to 150.
@@ -640,6 +642,7 @@ else {       // Stock Kerbin
             set FuelVentCutOffValue to FuelVentCutOffValue * 5.310536.
         }
         if core:part:name:contains("FNB") set FuelVentCutOffValue to FuelVentCutOffValue * 1.2.
+        else if core:part:name:contains("SN") set FuelVentCutOffValue to FuelVentCutOffValue * 0.5.
     }
     set ArmsHeight to 86.35.
     set OrbitPrecision to 100.
@@ -1704,7 +1707,7 @@ set rsIRange to 8.     // [deg]
 set rsKw     to 0.18.           // [1/(deg/s)] rate loop pitch/yaw
 set rsKwR    to 0.08.         // [1/(deg/s)] rate loop roll
 set rsKi     to 0.006.        // [1/(deg·s)] trim integrator
-set rsKiR    to 0.003.        // [1/(deg·s)] roll trim integrator
+set rsKiR    to 0.004.        // [1/(deg·s)] roll trim integrator
 set rsTauLag to 0.5.   // [s] total delay from input to effect (one knob)
 set rsTauA   to 0.1.    // [s] filter on the angular acceleration
 set rsPeriod to 0.04.   // [s] multiple of the physics tick
@@ -1726,6 +1729,9 @@ set rsKFF    to 0.1.      // [-]   feed-forward of the target's own rotation rat
 set rsKFFB   to 0.9.      // [-]   ... in the bellyflop (1 = follow a moving target without lag)
 set rsFFJump to 3.      // [deg] a target step larger than this is a jump, not motion (no feed-forward)
 set rsTauFF  to 0.4.    // [s]   filter of the measured target rate (smooths the 5 Hz target steps)
+set rsBfBlendT to 3.    // [s]   the controller gains move from the normal set to the bellyflop set (and back) over this time instead of jumping
+set rsBfW    to 0.      // [-]   0 = normal gains, 1 = bellyflop gains
+set rsKqLog  to 1.      // [-]   log: gain scaling by the measured authority
 set rsAlphaFrac to 0.45.    // [-] use this fraction of the measured authority for braking (margin)
 set rsAlphaMin  to 0.1.    // [deg/s²]
 set rsAlphaMaxL to 5.      // [deg/s²]x
@@ -1754,6 +1760,8 @@ function ReRawSteerInit {
     set rsTgtT  to facing:topvector.
     set rsTgtTm to -10.
     set rsTgtW  to v(0,0,0).
+    set rsBfW   to 0.
+    if Bellyflop set rsBfW to 1.
     set rsActive to true.
     unlock steering.
 }
@@ -1785,12 +1793,12 @@ set reKPhiMax   to 1.2.
 set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for equilibrium glide
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
-set reD1Gap     to 1000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 3600.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD1Gap     to 1500.    // [m]    P1 = P2 + this: the TURN ends on the final line here
+set reD2        to 3800.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
 set reKHdg      to 0.75.    // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
 set reLngPerDeg to 10.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
-set reHdgOverMax to 4-Scale*2.      // [deg]  max rotation of the final line past the tower line
+set reHdgOverMax to 13-Scale*8.      // [deg]  max rotation of the final line past the tower line
 // --- turn ---
 set reAoATurnMin to 52.     // [deg]  lowest AoA in TURN (TURN AoA range = reAoATurnMin .. reAoARetMax, set by the energy)
 set reKTrig     to 0.95.    // [-]    turn planned at sin(φ) = k·sin(φ_max)  (rest = reserve for the closed-loop bank)
@@ -1809,9 +1817,10 @@ set reKRelaxE   to 0.1.     // [deg/s per deg] energy band gain
 set reRelaxRateE to 0.5.    // [deg/s] max reRelax change from the energy band
 set reKCap      to 0.97.    // [-]    converged plan, aim saturated, roll-out below k·reVTerm and past P2: turn too big -> reRelax up
 set reKCapT     to 0.9.     // [-]    TURN at full bank and roll-out below k·reVTerm: reRelax up
+set reTermYMax  to 2000.    // [m]    reRelax never leaves the bellyflop more than this cross-track offset at P2: reRelax ≤ asin(reTermYMax/P2).
 set reNConv     to 3.       // [-]    plans in a row within reYTol / reXTolC before the converged-plan rule may act
-set reYTol      to 3000.    // [m]    lateral tolerance of a converged plan (or 2% of the lateral distance)
-set reXTolC     to 2000.    // [m]    range tolerance of a converged plan (or 2% of the distance)
+set reYTol      to 2000.    // [m]    lateral tolerance of a converged plan (or 2% of the lateral distance)
+set reXTolC     to 3000.    // [m]    range tolerance of a converged plan (or 2% of the distance)
 // --- HOLD ---
 set reHoldTh    to 32.      // [s]    HOLD heading time constant toward rePsiH (larger = calmer bank); the sim flies the same law
 set reAStep     to 5.       // [deg]  max AoA step per plan
@@ -1842,7 +1851,6 @@ set reSpPeriodT to 1.       // [s]    TURN / late FINAL plan interval
 set reKPerV     to 3.       // [-]    FINAL plans every reSpPeriodT below this x reVTerm
 // --- windows / terminal ---
 set reLMin      to 0.3.     // [m/s²] min lift to run (true lift now; the old 1.0 included the ~0.65 m/s² rotating-frame artifact)
-set reFrameFix  to true.    // [-]    remove KSP's rotating-frame artifact from the measured aero accel (below ~100 km the game frame turns with the planet)
 set reWarpMaxG  to 3.       // [-]    max physics-warp index while the path guidance runs (1 = 2x, 2 = 3x, 3 = 4x). -1 = no cap
 set reRAMinN    to 1.5.     // [m/s²] learn the axial/normal ratio only above this normal accel
 set reVEnd      to 340.
@@ -1850,35 +1858,32 @@ set reAltEnd    to 750.
 set reAccTau    to 1.0.     // [s]    aero accel filter
 set reVTerm     to 330.     // [m/s]  below: terminal (bellyflop) mode
 set reDobMarginDeg to 3.    // [deg]  deorbit aims this far past the target
-set reTauC      to 11.       // [s]    bellyflop: lateral position time constant (wanted speed toward the line = distance/τ)
-set reTermTv    to 12.       // [s]    bellyflop: lateral speed loop time constant
-set reTermLead  to 2.       // [s]    bellyflop: lateral speed predicted this far ahead from the measured lateral accel (attitude lag)
-set reTermKS    to 0.4.     // [-]    bellyflop: share of the lateral accel the stopping-distance limit plans with
-set reYawLimT   to 90.      // [deg]  bellyflop: yaw beyond the roll coordination the lateral loop plans with
+set reTermLookMin to 300.  // [m]    bellyflop lateral: line following, look-ahead distance at least this
+set reTermLookT  to 15.    // [s]    ... and horizontal speed x this. Wanted track = final line + atan(-cross-track/look-ahead)
+set reTermTrkT   to 8.     // [s]    bellyflop lateral: track error is removed with this time constant (lateral accel = v_h·track error/T)
+set reTermYawMax to 50.    // [deg]  bellyflop lateral: max lift bank (yaw) for lateral accel; cos(50°) = 64 % of the lift stays in the glide
+set reTermLiftTau to 2.    // [s]    bellyflop lateral: filter of the measured lift the yaw is computed from
+set reTermLiftF  to 0.     // [m/s²] filtered lift
+set reTermTrkErr to 0.     // [deg]  log: track error (+ = turn toward the command side)
 set reAoAMinT   to 74.
 set reAoAMaxT   to 87.
-set reTermPred  to true.    // [-]    bellyflop range: AoA from the glide ratio still needed, incl. the distance the excess horizontal speed still carries
-set reTermKR    to 1.1.    // [-]    bellyflop glide ratio r = k·cot(AoA)
+set reTermKR    to 1.1.    // [-]    bellyflop L/D = K·cot(AoA): start value of the measured K
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
-set reTermHGate to 3500.   // [m]    bellyflop gate: the upper bellyflop aims to be on the final descent here; below it the landing AoA (stable descent) with small corrections
+set reTermHGate to 3600.   // [m]    bellyflop gate: the upper bellyflop aims to be on the final descent here; below it the landing AoA (stable descent) with small corrections
 set reTermHBlend to 1000.  // [m]    the upper law hands over to the gate law over this height above the gate
 set reTermDA    to 2.      // [deg]  below the gate: AoA = LandingAoA ± this
 set reTermHMin  to 500.    // [m]    below the gate: correction gain floor (height the remaining error is spread over)
-set reTermKREst to 0.      // [-]    bellyflop glide factor measured in flight (lift/drag·tan AoA), starts at reTermKR
-set reTermKRTau to 4.      // [s]    filter time of the measured glide factor
-set reTermKRAdapt to true. // use the measured glide factor instead of the fixed reTermKR
-set reFinLMin   to 2.       // [m/s²] FINAL: bank command fades out below this lift (at AoA 80 the lift went to 0 and the lateral loop swung the yaw from -51 to +19 just before handover)
-set reGamMinT   to 42.      // [deg] shallowest allowed descent angle
-set reVhFloor   to 42.      // [m/s] max hV never goes below this
-set reKpV       to 0.5.     // [deg/(m/s)] speed feedback
-set reKiV       to 0.05.    // [deg/m]     trim learning
+set reTermKREst to 0.      // [-]    bellyflop glide factor measured in flight, starts at reTermKR
+set reTermKRTau to 8.      // [s]    filter time of the measured glide factor K (total lift/drag·tan AoA, clamped to 0.7-1.4 x reTermKR)
+set reTermAoATau to 2.5.   // [s]    bellyflop: AoA command approaches its target with this time constant (and at most reAoARateT)
+set reFinLMin   to 2.       // [m/s²] FINAL: bank command fades out below this lift 
 set reAoARateT  to 2.       // [deg/s] AoA rate in the bellyflop
 set reRollMaxT  to 5.       // [deg] max belly roll in the bellyflop
-set reYawRollK0 to 1.2.     // [-]   coordination yaw per degree of roll
+set reYawRollK0 to 1.4.     // [-]   coordination yaw per degree of roll
 set reKYawA     to 0.2.     // [-]   lateral accel per sin(yaw), in g  (≈ L/D in the bellyflop, ~0.1-0.2 at 74-87° AoA; smaller = more yaw per demand)
 set reYawMaxT   to 80.      // [deg] max yaw in the bellyflop
 set reFrameBlend to 8.
-set reRollRate  to 2.       // [deg/s] roll command rate
+set reRollRate  to 1.5.       // [deg/s] roll command rate
 set reSteerTau  to 1.0.     // [s]  target filter
 set reSteerLead to 0.5.     // [s]  bellyflop: build the target on the velocity predicted this far ahead (cancels the filter lag of the turning path)
 set reTerm      to false.
@@ -1894,7 +1899,7 @@ set reMode      to "-".
 // logging
 set reLogOn     to true.    // [-]    write the guidance state to 0:/ReGuidLog.csv (needs a KSC connection, like the other logs)
 set reLogPeriod to 2.       // [s]    log interval (path)
-set reLogPeriodT to 1.      // [s]    log interval (bellyflop)
+set reLogPeriodT to 0.4.    // [s]    log interval (bellyflop), every guidance step
 set reLogFile   to "0:/ReGuidLog.csv".
 set reLogClear  to true.     // [-]    start a new log file at every program run (false: append)
 
@@ -1908,8 +1913,8 @@ function reLogHead {                                // once per program run: set
         set reLogT0 to time:seconds.
         if reLogClear and exists(reLogFile) deletepath(reLogFile).
         set reLogLast to 0.
-        LOG ("# ReGuid v11 log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | RSS tables " + RSS + " | kHdg " + reKHdg + " | D1Gap " + reD1Gap + " | D2 " + reD2 + " | BfRatio " + reBfRatio + " | LngPerDeg " + reLngPerDeg + " | HdgOverMax " + reHdgOverMax + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurnMin " + reAoATurnMin + " | AoARetMax " + reAoARetMax + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTrig " + reKTrig + " | KTurnL " + reKTurnL + " | HoldTh " + reHoldTh + " | KTCap " + reKTCap + " | CapEvery " + reCapEvery + " | RelaxRate " + reRelaxRate + " | ABandLo " + reABandLo + " | ABandHi " + reABandHi + " | KRelaxE " + reKRelaxE + " | KCap " + reKCap + " | KCapT " + reKCapT + " | PsiWin " + rePsiWin + " | LagMin " + reLagMin + " | Y1Init " + reY1Init + " | NSlope " + reNSlope + " | SimNMax " + reSimNMax + " | SimDtMax " + reSimDtMax + " | SimVKT " + reSimVKT + " | RAOffW " + reRAOffW + " | SpPeriod " + reSpPeriod + " | SpPeriodT " + reSpPeriodT + " | VTerm " + reVTerm + " | LMin " + reLMin + " | FrameFix " + reFrameFix + " | WarpMaxG " + reWarpMaxG + " | TermPred " + reTermPred + " | TermKR " + reTermKR + " | TermKTau " + reTermKTau + " | FinLMin " + reFinLMin + " | TermHGate " + reTermHGate + " | TermHBlend " + reTermHBlend + " | TermDA " + reTermDA + " | TermKRAdapt " + reTermKRAdapt + " | TermKRTau " + reTermKRTau + " | ipu " + config:ipu + " | warp " + kuniverse:timewarp:rate) to reLogFile.
-        LOG "t,mode,V,alt,vs,gam,dist,x,y,psi,aoaCmd,aoa,yaw,phiMeas,kPhi,lift,q_kPa,cn,eps,psiH,y1,nConv,capShort,yEnd,vS,psiS,xR,vR,rangeErr,slA,dPsiMax,relax,aH,aT,phFB,aF,simN,lngErr,latErr,lat,lng,dtUpd,mach,rA,rAOff,Nn,warp,hEnd,xH,kT,nPlan,rot" to reLogFile.
+        LOG ("# ReGuid v11 log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | RSS tables " + RSS + " | kHdg " + reKHdg + " | D1Gap " + reD1Gap + " | D2 " + reD2 + " | BfRatio " + reBfRatio + " | LngPerDeg " + reLngPerDeg + " | HdgOverMax " + reHdgOverMax + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurnMin " + reAoATurnMin + " | AoARetMax " + reAoARetMax + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTrig " + reKTrig + " | KTurnL " + reKTurnL + " | HoldTh " + reHoldTh + " | KTCap " + reKTCap + " | CapEvery " + reCapEvery + " | RelaxRate " + reRelaxRate + " | ABandLo " + reABandLo + " | ABandHi " + reABandHi + " | KRelaxE " + reKRelaxE + " | KCap " + reKCap + " | KCapT " + reKCapT + " | PsiWin " + rePsiWin + " | LagMin " + reLagMin + " | Y1Init " + reY1Init + " | NSlope " + reNSlope + " | SimNMax " + reSimNMax + " | SimDtMax " + reSimDtMax + " | SimVKT " + reSimVKT + " | RAOffW " + reRAOffW + " | SpPeriod " + reSpPeriod + " | SpPeriodT " + reSpPeriodT + " | VTerm " + reVTerm + " | LMin " + reLMin + " | WarpMaxG " + reWarpMaxG + " | TermKR " + reTermKR + " | TermKTau " + reTermKTau + " | FinLMin " + reFinLMin + " | TermHGate " + reTermHGate + " | TermHBlend " + reTermHBlend + " | TermDA " + reTermDA + " | TermKRTau " + reTermKRTau + " | TermAoATau " + reTermAoATau + " | TermLookMin " + reTermLookMin + " | TermLookT " + reTermLookT + " | TermTrkT " + reTermTrkT + " | TermYawMax " + reTermYawMax + " | TermYMax " + reTermYMax + " | ipu " + config:ipu + " | warp " + kuniverse:timewarp:rate) to reLogFile.
+        LOG "t,mode,V,alt,vs,gam,dist,x,y,psi,aoaCmd,aoa,yaw,phiMeas,kPhi,lift,q_kPa,cn,eps,psiH,y1,nConv,capShort,yEnd,vS,psiS,xR,vR,rangeErr,slA,dPsiMax,relax,aH,aT,phFB,aF,simN,lngErr,latErr,lat,lng,dtUpd,mach,rA,rAOff,Nn,warp,hEnd,xH,kT,nPlan,rot,rsAlpha,rsKq,rsBfW,uPitch,wPitch" to reLogFile.
     }
 }
 
@@ -1931,13 +1936,15 @@ function reLogRow {                                 // one state row every reLog
     if time:seconds < reLogLast + logPeriod return.
     set reLogLast to time:seconds.
     local logLngErr is 0.  local logLatErr is 0.
+    local logSteer is "0,0,0,0,0".                      // raw steering controller: authority estimate, gain scaling, bellyflop gain share, pitch input, pitch rate
+    if (defined rsAlphaEst) and rsActive set logSteer to round(rsAlphaEst, 2) + "," + round(rsKqLog, 2) + "," + round(rsBfW, 2) + "," + round(rsU:x, 3) + "," + round(rsW:x, 2).
     if (defined LngLatErrorList) and LngLatErrorList:typename = "List" and LngLatErrorList:length > 1 { set logLngErr to LngLatErrorList[0]. set logLatErr to LngLatErrorList[1]. }
     LOG (round(time:seconds - reLogT0, 1) + "," + logTag + "," + round(airspeed, 1) + "," + round(altitude) + "," + round(verticalspeed, 1) + "," + round(logGamma, 2) + "," + round(reArc(ship:position, TgtLandingzone:position)) + "," + round(logX) + "," + round(logY) + "," + round(logPsi, 2)
         + "," + round(reAoACmd, 1) + "," + round(logAoA, 1) + "," + round(reYawCmd, 1) + "," + round(logPhi, 1) + "," + round(reKPhi, 3) + "," + round(logLift, 2) + "," + round(ship:q*101.325, 3) + "," + reEqCN + "," + round(reEps, 4)
         + "," + round(rePsiH, 2) + "," + round(reY1) + "," + reNConvN + "," + reCapShort + "," + round(reYEnd) + "," + round(reVS) + "," + round(rePsiS, 1) + "," + round(reXR) + "," + round(reVR)
         + "," + round(reRangeErr) + "," + round(reSlA) + "," + round(reDPsiMax, 1) + "," + round(reRelax, 2) + "," + round(reAH, 1) + "," + round(reAT, 1) + "," + round(rePhFB, 1) + "," + round(reAF, 1) + "," + reSimNP
         + "," + round(logLngErr) + "," + round(logLatErr) + "," + round(ship:geoposition:lat, 5) + "," + round(ship:geoposition:lng, 5)
-        + "," + round(reDtG, 2) + "," + round(reMach, 2) + "," + round(reRA, 3) + "," + round(reRAOff, 3) + "," + reEqNn + "," + kuniverse:timewarp:rate + "," + round(reHEnd) + "," + round(reXH) + "," + round(reKT, 3) + "," + reNPlan + "," + round(reRot, 1)) to reLogFile.
+        + "," + round(reDtG, 2) + "," + round(reMach, 2) + "," + round(reRA, 3) + "," + round(reRAOff, 3) + "," + reEqNn + "," + kuniverse:timewarp:rate + "," + round(reHEnd) + "," + round(reXH) + "," + round(reKT, 3) + "," + reNPlan + "," + round(reRot, 1) + "," + logSteer) to reLogFile.
 }
 
 function reArc {                                    // great-circle distance [m]
@@ -1959,7 +1966,6 @@ function ReGuidInit {
     if RSS set reRAKAoA to 0.025.                                         // [1/deg] axial/normal ratio grows 2.5% per degree below AoA 65 (RSS log fit)
     set reAeroV    to v(0,0,0).
     if not (defined reApprHdg) set reApprHdg to 0.
-    set reAoATrim  to -1.
     set reRollCmd  to 0.
     set reFrameT0  to -1.
     set reKPhi     to 1.
@@ -1977,7 +1983,7 @@ function ReGuidInit {
     set reXH to 0.  set reNPlan to 0.  set reSimN to 0.  set reSimNP to 0.  set reSimXVT to 1e12.
     set reTermX to 0.  set reTermY to 0.  set reTermRNeed to 0.
     set reRangeErr to 0.
-    set reTermX to 0.  set reTermY to 0.  set reTermRNeed to 0.  set reTermKREst to 0.
+    set reTermX to 0.  set reTermY to 0.  set reTermRNeed to 0.  set reTermKREst to 0.  set reTermLiftF to 0.  set reTermTrkErr to 0.
     set reTurnLog to list(0, 0, 0).  set reRollLog to list(0, 0, 0).
     set reInit to true.
 }
@@ -2554,6 +2560,7 @@ function HighAltitudeFlightTest {
     }
     else if ship:partsnamed("Starship.Suborbital.Pad"):length > 0 {
         set LaunchStand to ship:partsnamed("Starship.Suborbital.Pad")[0].
+        set TowerHeadingVector to -facing:topvector.
         set LaunchDock to true.
     }
     else if ship:partsnamed("Starship.SQR3"):length > 0 {
@@ -14127,9 +14134,17 @@ function ReRawSteer {
         set rsAlphaEstR to rsAlphaEstR + (rawANR - rsAlphaEstR)*min(1, dt/(3 + dt)).
     }
 
-    local rawTs is rsTs.  local rawAB is rsAlphaB.  local rawWM is rsWMax.
-    local rawTL is rsTauLag.  local rawKw is rsKw.  local rawKFF is rsKFF.
-    if Bellyflop { set rawTs to rsTsB. set rawAB to rsAlphaBB. set rawWM to rsWMaxB. set rawTL to rsTauLagB. set rawKw to rsKwB. set rawKFF to rsKFFB. }
+    // gain set: normal -> bellyflop blended over rsBfBlendT (the flag flips in the middle of the AoA ramp at the handover;
+    // a jump of the feed-forward 0.1 -> 0.9 and of the stiffness there kicked the attitude)
+    local bfGoal is 0.
+    if Bellyflop set bfGoal to 1.
+    set rsBfW to rsBfW + max(-dt/rsBfBlendT, min(dt/rsBfBlendT, bfGoal - rsBfW)).
+    local rawTs  is rsTs     + (rsTsB     - rsTs    )*rsBfW.
+    local rawAB  is rsAlphaB + (rsAlphaBB - rsAlphaB)*rsBfW.
+    local rawWM  is rsWMax   + (rsWMaxB   - rsWMax  )*rsBfW.
+    local rawTL  is rsTauLag + (rsTauLagB - rsTauLag)*rsBfW.
+    local rawKw  is rsKw     + (rsKwB     - rsKw    )*rsBfW.
+    local rawKFF is rsKFF    + (rsKFFB    - rsKFF   )*rsBfW.
 
     // --- target motion [deg/s] in body axes, measured each time the target is updated (feed-forward) ---
     local rawtF is tgt:forevector.
@@ -14157,11 +14172,12 @@ function ReRawSteer {
     local rawABR is rawAB.
     if rsAlphaEst  > 0 set rawAB  to max(rsAlphaMin, min(rsAlphaMaxL, rsAlphaFrac*rsAlphaEst)).
     if rsAlphaEstR > 0 set rawABR to max(rsAlphaMin, min(rsAlphaMaxL, rsAlphaFrac*rsAlphaEstR)).
-    local rawKth is rsKth.  local rawKi is rsKi.
-    if Bellyflop { set rawKth to rsKthB. set rawKi to rsKiB. }
+    local rawKth is rsKth + (rsKthB - rsKth)*rsBfW.
+    local rawKi  is rsKi  + (rsKiB  - rsKi )*rsBfW.
     if rsQRef <= 0 and ship:q > 0 set rsQRef to ship:q.            // reference q at controller start
     local rawKq is 1.
     if rsAlphaEst > 0 set rawKq to max(rsKqMin, min(rsKqMax, rsAlphaTune/rsAlphaEst)).
+    set rsKqLog to rawKq.
 
     // outer loop: angle error -> target rate (braking curve)
     local rawWr is v(rsWRef(rawEh:x, rawWM, rawTs, rawAB) + rawFF:x, rsWRef(rawEh:y, rawWM, rawTs, rawAB) + rawFF:y, wR*(rsWRef(rawEh:z, rsWMaxR, rawTs, rawABR) + rawFF:z)).
@@ -14212,80 +14228,88 @@ function ReTermUpdate {
     local e1 is reE1Term.
     local e2 is vxcl(upV, vcrs(upV, e1)):normalized.
     local rel is vxcl(upV, ship:position - landingzone:position).    // live target (LandAtOLM may move it)
-    local px is vdot(rel, e1).
-    local py is vdot(rel, e2).
-    local vx is vdot(vh, e1).
-    local vy is vdot(vh, e2).
-    local reVh  is max(1, vh:mag).
-
-    // --- along-track: horizontal speed command toward the aim point ---
-    local sAim is LngLatOffset - px.                              // [m]  + = aim point ahead
-    local tGo  is max(5, rAlt/max(5, -verticalspeed)).        // [s]
-    local vhMax is max(reVhFloor, abs(verticalspeed)/tan(reGamMinT)).   // [m/s]
-    local vDes  is max(-vhMax, min(vhMax, sAim/tGo)).                   // [m/s] capped
+    local aimVec is rel - e1*LngLatOffset.                           // [m] from the aim point to the ship
+    local sAim is -vdot(aimVec, e1).                                 // [m] along-track distance to go (+ = aim point ahead)
+    local yE   is vdot(aimVec, e2).                                  // [m] cross-track (+ = on the +e2 side of the final line)
     local vAl  is vdot(vh, e1).
-    local vErr is vAl - vDes.                                     // + = too fast toward the aim
-    local aoaNow is vang(facing:forevector, vel).
-    if reAoATrim < 0 set reAoATrim to aoaNow.
-    set reAoATrim to min(reAoAMaxT, max(reAoAMinT, reAoATrim + reKiV*vErr*dt)).
-    local aoaRaw is min(reAoAMaxT, max(reAoAMinT, reAoATrim + reKpV*vErr)).
-    if reTermPred {
-        // range still flown at glide ratio r (= K·cot AoA) with excess horizontal speed decaying with tau:
-        //   upper bellyflop (above the gate hG):  range = vAl·tau + r·(h - hG) + rL·(hG - w·tau)   -> r to arrive on the final descent at the gate
-        //   below the gate (landing AoA, rL):      range = (vAl - r·w)·tau + r·h                   -> small corrections around LandingAoA
-        local wD   is max(5, -verticalspeed).                                   // [m/s] sink rate
-        local dAcc is max(0.5, -vdot(reAeroV, vel:normalized)).                 // [m/s²] measured drag decel
-        local tauC is reTermKTau*vel:mag/dAcc.                                  // [s]   decay time of the excess horizontal speed
-        // glide factor K (glide ratio = K·cot AoA): measured from the in-plane lift / drag, filtered
-        if reTermKREst <= 0 set reTermKREst to reTermKR.
-        local liftDirIn is vxcl(vel, upV):normalized.                           // lift direction in the vertical plane (up, normal to the velocity)
-        local liftIn    is vdot(reAeroV, liftDirIn).                            // [m/s²]
-        if reTermKRAdapt and aoaNow > 60 and aoaNow < 86 and dAcc > 2 {
-            local glideKMeas is min(2, max(0.5, liftIn/dAcc*tan(aoaNow))).
-            set reTermKREst to reTermKREst + (glideKMeas - reTermKREst)*min(1, dt/reTermKRTau).
-        }
-        local glideK is reTermKR.
-        if reTermKRAdapt set glideK to reTermKREst.
-        local aLnd is 78.
-        if (defined LandingAoA) set aLnd to LandingAoA.
-        set aLnd to min(reAoAMaxT - 1, max(reAoAMinT, aLnd)).
-        local rL   is glideK/tan(aLnd).                                       // [-]   glide ratio at the landing AoA
-        local hAbove is max(1, rAlt).
-        local rUp  is (sAim - vAl*tauC - rL*(reTermHGate - wD*tauC))/max(reTermHBlend, hAbove - reTermHGate).   // [-] glide ratio to the gate
-        local rLow is (sAim - vAl*tauC)/max(reTermHMin, hAbove - wD*tauC).     // [-]   glide ratio from here to the ground
-        local aUp  is arctan(glideK/max(0.02, rUp)).
-        local aLow is min(aLnd + reTermDA, max(aLnd - reTermDA, arctan(glideK/max(0.02, rLow)))).
-        local blendUp is min(1, max(0, (hAbove - reTermHGate)/reTermHBlend)).   // 1 above gate + blend, 0 at the gate
-        set aoaRaw to min(reAoAMaxT, max(reAoAMinT, blendUp*aUp + (1 - blendUp)*aLow)).
-        set reRangeErr to sAim - ((vAl - rL*wD)*tauC + rL*max(0, hAbove - 0)). // log: [m] miss if the landing AoA were flown from here (+ = short)
-        set reTermRNeed to blendUp*rUp + (1 - blendUp)*rLow.
-    }
-    set reTermX to px - LngLatOffset.                                           // log: [m] along-track vs the aim point (- = before it)
-    set reTermY to py.                                                          // log: [m] cross-track
-    if reAoACmd = 0 set reAoACmd to aoaNow.
-    set reAoACmd to reAoACmd + max(-reAoARateT*dt, min(reAoARateT*dt, aoaRaw - reAoACmd)).
+    local reVh is max(1, vh:mag).
+    set reTermX to -sAim.                                            // log: [m] along-track vs the aim point (- = before it)
+    set reTermY to yE.                                               // log: [m] cross-track
 
-    // --- lateral: horizontal speed toward the final line, limited so it can always be stopped -> no overshoot ---
-    // (the old PD measured the lateral speed along cDir, which is perpendicular to the velocity: always 0, i.e. no damping)
-    local L0   is vxcl(vel, upV + e1):normalized.          // zero-bank lift direction
-    local cDir is vcrs(vel, L0):normalized.                 // lateral command direction (same convention as path mode)
-    local cS   is 1.
-    if vdot(cDir, e2) < 0 set cS to -1.                     // command direction vs +e2
-    local rErr is rel - e1*LngLatOffset.                    // to the aim point
-    local yE   is vdot(rErr, e2).                           // [m]   + = on the +e2 side of the final line
-    local vyE  is vdot(vh, e2).                             // [m/s] horizontal lateral speed
+    // --- measurements ---
+    local aoaNow is vang(facing:forevector, vel).
+    local wD   is max(5, -verticalspeed).                            // [m/s]  sink rate
+    local dAcc is max(0.5, -vdot(reAeroV, vel:normalized)).          // [m/s²] measured drag decel
+    local tauC is reTermKTau*vel:mag/dAcc.                           // [s]    decay time of the excess horizontal speed
     local gT   is body:mu / body:position:sqrmagnitude.
+    if reTermLiftF <= 0 set reTermLiftF to reLift.
+    set reTermLiftF to reTermLiftF + (reLift - reTermLiftF)*min(1, dt/reTermLiftTau).
+    local liftUse is max(0.3, reTermLiftF).                          // [m/s²] filtered total lift
+
+    // glide factor K (total L/D = K·cot AoA), measured from the TOTAL lift, so the bank does not change it.
+    // Only while the AoA follows its command (no attitude transient in the aero accel).
+    if reTermKREst <= 0 set reTermKREst to reTermKR.
+    if aoaNow > 70 and aoaNow < 86 and abs(aoaNow - reAoACmd) < 1.5 and dAcc > 2 {
+        local glideKMeas is min(1.4*reTermKR, max(0.7*reTermKR, reLift/dAcc*tan(aoaNow))).
+        set reTermKREst to reTermKREst + (glideKMeas - reTermKREst)*min(1, dt/reTermKRTau).
+    }
+    local glideK is reTermKREst.
+
+    // --- lateral: line following. The side force turns the ground track, so the loop steers the track toward the final line ---
+    local L0   is vxcl(vel, upV + e1):normalized.                    // zero-bank lift direction
+    local cDir is vcrs(vel, L0):normalized.                          // lateral command direction (same convention as path mode)
+    local cDirH is vxcl(upV, cDir).
     local aRollMax is gT*tan(reRollMaxT).
-    local aAv  is aRollMax + reKYawA*gT*sin(reYawLimT).     // [m/s²] lateral accel the loop plans with
-    local vyD  is min(abs(yE)/reTauC, sqrt(2*reTermKS*aAv*abs(yE))).   // [m/s] wanted speed toward the line
-    if yE > 0 set vyD to -vyD.
-    local vyP  is vyE + vdot(reAeroV, e2)*reTermLead.       // [m/s] lateral speed predicted over the attitude lag
-    local aC   is cS*max(-aAv, min(aAv, (vyD - vyP)/reTermTv)).   // [m/s²] along cDir
-    local aAbs     is abs(aC).
+    local lookDist is max(reTermLookMin, reVh*reTermLookT).          // [m]
+    local trkWant  is (e1 - e2*(yE/lookDist)):normalized.             // wanted ground track: atan(-yE/lookDist) off the final line
+    local trkErr   is vang(vh, trkWant).                              // [deg]
+    local turnSign is 1.
+    if vdot(trkWant, cDirH) < 0 set turnSign to -1.
+    set reTermTrkErr to turnSign*trkErr.
+    local aLatMax  is aRollMax + liftUse*sin(reTermYawMax).           // [m/s²]
+    local aC   is turnSign*min(aLatMax, reVh*trkErr*constant:degtorad/reTermTrkT).   // [m/s²] along cDir
+    local aLatLift is max(0, abs(aC) - aRollMax).                    // [m/s²] part of the lateral accel that the lift bank gives
+
+    // --- along-track: AoA from the lift the range AND the bank need ---
+    // range still flown at in-plane glide ratio r with the excess horizontal speed decaying with tau:
+    //   upper bellyflop (above the gate hG):  range = v·tau + r·(h - hG) + rL·(hG - w·tau)   -> r to arrive on the final descent at the gate
+    //   below the gate (landing AoA, rL):      range = (v - r·w)·tau + r·h                   -> small corrections around LandingAoA
+    // distance and closing speed to the aim point in the plane (the cross-track part is flown too)
+    // lift vector: in-plane share r·D, lateral share aLat -> total L/D = sqrt(r² + (aLat/D)²) = K·cot(AoA); below the gate the lateral share ≤ tan(reTermYawMax)·r
+    local aLnd is 78.
+    if (defined LandingAoA) set aLnd to LandingAoA.
+    set aLnd to min(reAoAMaxT - 1, max(reAoAMinT, aLnd)).
+    local rL   is glideK/tan(aLnd).                                  // [-] in-plane glide ratio at the landing AoA
+    local hAbove is max(1, rAlt).
+    local distAim is sqrt(sAim^2 + yE^2).
+    local sPath   is sAim.
+    local vClose  is vAl.
+    if distAim > 1 {
+        set sPath to distAim.
+        if sAim < 0 set sPath to -distAim.
+        set vClose to -vdot(vh, aimVec)/distAim.
+    }
+    local rUp  is (sPath - vClose*tauC - rL*(reTermHGate - wD*tauC))/max(reTermHBlend, hAbove - reTermHGate).   // [-] in-plane glide ratio to the gate
+    local rLow is (sPath - vClose*tauC)/max(reTermHMin, hAbove - wD*tauC).     // [-] in-plane glide ratio from here to the ground
+    local rMinG is glideK/tan(reAoAMaxT).                            // [-] least glide the AoA range allows
+    local latLD is aLatLift/dAcc.                                    // [-] lateral lift / drag wanted
+    local tanBank is tan(reTermYawMax).
+    local rUpI  is max(rMinG, rUp).
+    local rLowI is max(rMinG, rLow).
+    local aUp  is arctan(glideK/sqrt(rUpI^2 + latLD^2)).               // above the gate the lateral share has priority (the AoA can still fix the range later, the lateral can't: its authority goes with the horizontal speed)
+    local aLow is min(aLnd + reTermDA, max(aLnd - reTermDA, arctan(glideK/sqrt(rLowI^2 + min(latLD, tanBank*rLowI)^2)))).
+    local blendUp is min(1, max(0, (hAbove - reTermHGate)/reTermHBlend)).   // 1 above gate + blend, 0 at the gate
+    local aoaRaw is min(reAoAMaxT, max(reAoAMinT, blendUp*aUp + (1 - blendUp)*aLow)).
+    set reRangeErr to sPath - ((vClose - rL*wD)*tauC + rL*hAbove).   // log: [m] miss if the landing AoA were flown from here (+ = short)
+    set reTermRNeed to blendUp*rUp + (1 - blendUp)*rLow.
+    if reAoACmd = 0 set reAoACmd to aoaNow.
+    set reAoACmd to reAoACmd + max(-reAoARateT*dt, min(reAoARateT*dt, (aoaRaw - reAoACmd)*min(1, dt/reTermAoATau))).   // soft approach, at most reAoARateT
+
+    // --- bank (yaw) and belly roll for the lateral accel, from the measured lift ---
     local sDir is 1.
     if aC < 0 set sDir to -1.
-    local rollMag  is arctan(min(aAbs, aRollMax)/gT).
-    local yawMag   is reYawRollK0*rollMag + arcsin(min(1, max(0, aAbs - aRollMax)/(reKYawA*gT))).
+    local rollMag  is arctan(min(abs(aC), aRollMax)/gT).
+    local yawMag   is reYawRollK0*rollMag + arcsin(min(sin(reTermYawMax), aLatLift/liftUse)).
     local rollT is sDir*rollMag.
     local yawT  is sDir*min(reYawMaxT, yawMag).
     set reRollCmd to reRollCmd + max(-reRollRate*dt, min(reRollRate*dt, rollT - reRollCmd)).
@@ -14306,7 +14330,8 @@ function ReGuidUpdate {
     // --- measured aero acceleration, lift ---
     local velO is velocity:orbit.
     local velP is reLastVelO.
-    if reFrameFix {                                                       // KSP turns the game frame with the planet below ~100 km: undo that turn on the old vector
+    // KSP turns the game frame with the planet below ~100 km: undo that turn on the old vector
+    {
         local sunV  is (sun:position - body:position):normalized.         //   (the Sun shows which way the frame turned: none, + or -)
         local poleV is (latlng(90,0):position - body:position):normalized.
         local th    is 2*constant:pi*dt/body:rotationperiod.              // [rad] planet turn since the last call
@@ -14335,7 +14360,7 @@ function ReGuidUpdate {
             set landingzone to TgtLandingzone.
         }
         ReTermUpdate(dt, reLift).
-        reLogRow("TERM", reTermX, reTermY, reTermKREst, 90 - vang(upV, vel), reLift, 0, vang(facing:forevector, vel)).
+        reLogRow("TERM", reTermX, reTermY, reTermKREst, 90 - vang(upV, vel), reLift, reTermTrkErr, vang(facing:forevector, vel)).
         return.
     }
 
@@ -14443,6 +14468,7 @@ function ReGuidUpdate {
     set reSimSinH to sin(min(rePhiMaxP, phiEq)).                          // the HOLD law's bank limit, also in the sim
     set reDragNow to max(0.1, -vdot(reAeroV, vel:normalized) + gMag*sin(gNow)).   // [m/s²] measured speed loss
     local xH is -max(reD2, reBfRatio*reHEnd) + reLngPerDeg*reRelax.       // [m] P2 on the final line: far enough for the bellyflop from the predicted handover altitude
+    local relaxTop is min(reRot + reHdgOverMax, arcsin(min(1, reTermYMax/max(1, -xH)))).   // [deg] most line rotation the bellyflop can still fly sideways
     set reXH to xH.
     local sideSign is reSigP.
     local yN is sideSign*yT.                                              // [m]   normalized frame: the ship's side of the final line is +y,
@@ -14455,7 +14481,7 @@ function ReGuidUpdate {
         if yT < 0 set reSigP to -1.
         set reSigR to reSigP.
         set reRot to abs(arctan2(yT, -xT)).
-        set reRelax to (1 - reKHdg)*reRot.
+        set reRelax to min(arcsin(min(1, reTermYMax/max(1, -xH))), (1 - reKHdg)*reRot).   // (relaxTop was computed before reRot was known)
         set reAH to max(reAoAMinP, min(aMaxA, aNow)).
         set reAT to reAH.  set reAF to reAH.
         if reAoACmd = 0 set reAoACmd to aNow.
@@ -14531,7 +14557,7 @@ function ReGuidUpdate {
                 if capNeed > reKTCap*reDPsiMax {
                     local capStep is capNeed - reKTCap*reDPsiMax.
                     if reNPlan >= 3 set capStep to min(reRelaxRate*reSpPeriod*reCapEvery, capStep).
-                    set relaxStep to max(0, min(capStep, reRot + reHdgOverMax - reRelax)).
+                    set relaxStep to max(0, min(capStep, relaxTop - reRelax)).
                     set reCapShort to relaxStep > 0.
                 }
             }
@@ -14542,7 +14568,7 @@ function ReGuidUpdate {
                 if reAH > bandHi set bandErr to reAH - bandHi.
                 else if reAH < bandLo set bandErr to reAH - bandLo.
                 local bandStep is max(-reRelaxRateE*reSpPeriod, min(reRelaxRateE*reSpPeriod, -reKRelaxE*bandErr*reSpPeriod)).
-                set relaxStep to max(-reHdgOverMax - reRelax, min(reRot + reHdgOverMax - reRelax, relaxStep + bandStep)).
+                set relaxStep to max(-reHdgOverMax - reRelax, min(relaxTop - reRelax, relaxStep + bandStep)).
             }
             local holdConv is holdT[7] and abs(holdT[1]) < max(reYTol, 0.02*yN) and abs(holdRangeErr) < max(reXTolC, 0.02*planDist).
             if holdConv set reNConvN to reNConvN + 1.
@@ -14550,7 +14576,7 @@ function ReGuidUpdate {
             local aimSat is rePsiH <= max(-89, psiN - rePsiWin) + 0.5.
             if reNConvN >= reNConv and aimSat and holdT[3] < reKCap*reVTerm and holdT[0] > xH - 0.5*reD1Gap {   // c) converged, aim saturated, roll-out after P2 below reVTerm
                 local convStep is min(reRelaxRate*reSpPeriod, reKT*ln(reVTerm/max(1, holdT[3]))*57.2958/reKTCap).
-                set relaxStep to max(-reHdgOverMax - reRelax, min(reRot + reHdgOverMax - reRelax, relaxStep + max(0, convStep))).
+                set relaxStep to max(-reHdgOverMax - reRelax, min(relaxTop - reRelax, relaxStep + max(0, convStep))).
                 set reCapShort to true.
             }
             if relaxStep <> 0 {
@@ -14584,7 +14610,7 @@ function ReGuidUpdate {
             if turnEnd[7] set rePhFB to max(rePhiFbMin, min(reEqPhi, rePhFB - turnEnd[1]/max(1, turnSlope))).
             else set rePhFB to reEqPhi.
             if rePhFB >= reEqPhi - 0.01 and (not turnEnd[7] or turnEnd[3] < reKCapT*reVTerm) {   // full bank and still short: rotate the line (the bellyflop aligns it)
-                set reRelax to reRelax + max(0, min(min(reRelaxRate*reSpPeriodT, reKT*ln(reVTerm/max(0.5*reVTerm, turnEnd[3]))*57.2958), reRot + reHdgOverMax - reRelax)).
+                set reRelax to reRelax + max(0, min(min(reRelaxRate*reSpPeriodT, reKT*ln(reVTerm/max(0.5*reVTerm, turnEnd[3]))*57.2958), relaxTop - reRelax)).
             }
         }
         else {
@@ -15822,13 +15848,13 @@ function LngLatError {
             if TargetOLM {
                 if STOCK {
                     if ShipSubType:contains("Block2") or ShipType:contains("Block2") or ShipType:contains("Block3") {
-                        if RadarAlt > 6500 set LngLatOffset to -12.
-                        else set LngLatOffset to -6 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6500 set LngLatOffset to -8.
+                        else set LngLatOffset to -vxcl(up:vector, velocity:surface):mag*0.5.
                     } else if ShipType:contains("Block1"){
-                        if RadarAlt > 6000 set LngLatOffset to -24.
-                        else set LngLatOffset to -12 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6000 set LngLatOffset to -16.
+                        else set LngLatOffset to -8 - vxcl(up:vector, velocity:surface):mag*0.55.
                     } else if ShipType:contains("SN"){
-                        if RadarAlt > 6000 set LngLatOffset to -36.
+                        if RadarAlt > 6000 set LngLatOffset to -32.
                         else set LngLatOffset to -24 - vxcl(up:vector, velocity:surface):mag*0.55.
                     } else {
                         if RadarAlt > 6500 set LngLatOffset to -15.
