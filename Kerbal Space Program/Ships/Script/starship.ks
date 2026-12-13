@@ -1701,7 +1701,7 @@ set rsAlphaB to 0.85/Scale^2.    // [deg/s²]  usable braking acceleration (brak
 set rsKth to 0.06*Scale^0.3.    // [1/deg] direct angle stiffness outside the bellyflop
 set rsTs  to 6.       // [s]       settling time near the target
 set rsAlphaTune to 1.0.   // [deg/s² per full input] authority at which rsKw was tuned
-set rsKqMin     to 0.6.   // [-] lowest gain scaling at high q
+set rsKqMin     to 0.5.   // [-] lowest gain scaling at high q
 set rsELin   to 8.     // [deg] angle term and integrator only act inside this error
 set rsIRange to 8.     // [deg]
 set rsKw     to 0.18.           // [1/(deg/s)] rate loop pitch/yaw
@@ -1867,7 +1867,7 @@ set reTermLiftF  to 0.     // [m/s²] filtered lift
 set reTermTrkErr to 0.     // [deg]  log: track error (+ = turn toward the command side)
 set reAoAMinT   to 74.
 set reAoAMaxT   to 87.
-set reTermKR    to 1.1.    // [-]    bellyflop L/D = K·cot(AoA): start value of the measured K
+set reTermKR    to 0.9.    // [-]    bellyflop L/D = K·cot(AoA): start value of the measured K
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
 set reTermHGate to 3600.   // [m]    bellyflop gate: the upper bellyflop aims to be on the final descent here; below it the landing AoA (stable descent) with small corrections
 set reTermHBlend to 1000.  // [m]    the upper law hands over to the gate law over this height above the gate
@@ -14774,7 +14774,11 @@ function ReGuidUpdate {
             addons:tr:settarget(landingzone).
             SetRadarAltitude().
             if airspeed > 130 set staggerDelay to 0.3. else set staggerDelay to 0.9.
-
+            when time:seconds > LandingFlipStart + staggerDelay*1.2 then {
+                ShipLandInit().
+                when true then { ShipLandGuidance(). return slGActive. }
+                lock throttle to slThrot. 
+            }
 
             if ship:body:atm:sealevelpressure > 0.5 {
                 sCMNTank:shutdown.
@@ -14787,11 +14791,9 @@ function ReGuidUpdate {
                     LogToFile("Landing parameters out of bounds (Lng: " + LngLatErrorList[0] + "m,Lat: " + LngLatErrorList[1] + "m), Landing Off-Target").
                 }
                 wait 0.001.
+                lock throttle to slFlipThrMin.
                 if SLEngines[2]:hassuffix("activate") SLEngines[2]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
                 if random() < SLIgnCha/60 if SLEngines[2]:hassuffix("activate") SLEngines[2]:getmodule("ModuleEnginesFX"):SetField("thrust limiter", 100).
-                ShipLandInit().
-                when true then { ShipLandGuidance(). return slGActive. }
-                lock throttle to slThrot. 
                 setflaps(33, 66, 1, 10).
                 when time:seconds > LandingFlipStart + staggerDelay/1.8 then {
                     if SLEngines[1]:hassuffix("activate") SLEngines[1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
@@ -15145,7 +15147,7 @@ function ReGuidUpdate {
 function ClosingAngle {
     set angle1 to (6/(1+constant:e^(-2*((RadarRatio) - 4.2)))) + 3.
     set angle2 to (8/(1+constant:e^(-7*((RadarRatio) - 2.1)))) + 3.
-    set angle3 to (1/(1+constant:e^(-9*((RadarRatio) - 0.2)))).
+    set angle3 to (1/(1+constant:e^(-8*((RadarRatio) - 0.1)))).
     set angle to angle1*angle2*angle3.
     if angle > 80 set angle to 80.
     
