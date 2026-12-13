@@ -1270,7 +1270,7 @@ set cgThrMin        to 0.33.
 set cgPhaseDrop     to 0.6.
 set cgRetroUp       to 0.14.
 set cgRetroDev      to 5.
-set cgCorrGainA     to 0.36.
+set cgCorrGainA     to 0.3.
 set cgGateDecel     to 24.
 set cgTgoMin        to 2.
 set cgLead          to 1.24.
