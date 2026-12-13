@@ -520,7 +520,7 @@ else {
 
 
 if RSS {         // Real Solar System
-    set LandingAoA to 79.
+    set LandingAoA to 80.
     set MaxCargoToOrbit to 75000.
     set MaxReEntryCargoThickAtmo to 4500.
     set MaxIU to 200.
@@ -563,7 +563,7 @@ if RSS {         // Real Solar System
     set SLEThrust to 2130.
 }
 else if KSRSS {      // 2.5-2.7x scaled Kerbin
-    set LandingAoA to 78.
+    set LandingAoA to 79.
     set MaxCargoToOrbit to 126000.
     set MaxReEntryCargoThickAtmo to 2500.
     set MaxIU to 100.
@@ -614,7 +614,7 @@ else if KSRSS {      // 2.5-2.7x scaled Kerbin
     set SLEThrust to 555.
 }
 else {       // Stock Kerbin
-    set LandingAoA to 78.
+    set LandingAoA to 79.
     set MaxCargoToOrbit to 77800.
     set MaxReEntryCargoThickAtmo to 2500.
     set MaxIU to 100.
@@ -1760,9 +1760,14 @@ function ReRawSteerInit {
 
 
 //-------------  Reentry Guidance ---------------------
-// everything is planned with one forward point-mass sim (reFSim) of the remaining flight:
-//      HOLD (straight, AoA = energy) -> TURN (heavy bank, ends on the final line at P1) -> FINAL (glide to P2 = handover at reVTerm).
-//      The tower rotation is only flown in part (reKHdg); the final line is rotated toward the ship by the rest, the bellyflop aligns the remainder.
+// One fixed flight path, planned with a forward point-mass sim (reFSim) of the rest of the flight:
+//      HOLD  straight on the aim heading rePsiH (AoA = energy) until the ship is reY1 from the final line,
+//      TURN  bank reSimPhi until the heading is on the final line; the turn ends at P1 (reD1Gap before P2),
+//      FINAL wings level to P2 (handover to the bellyflop at reVTerm).
+// The final line is the tower line, rotated toward the ship by reRelax = (1 - reKHdg) x tower rotation; the bellyflop aligns the rest.
+// reRelax only moves when the turn can't be flown (capacity) or the AoA runs out of range authority (energy band), slowly and one way at a time.
+// Per HOLD plan: one sim (S -> T -> G) + a second one every reNSlope plans (AoA slope) + a short turn-now sim every reCapEvery plans (capacity).
+//      Newton steps: AoA <- range at P2, reY1 <- lateral at the roll-out (slope 1), rePsiH <- roll-out at P1 (aim).
 // --- limits / vehicle ---
 set rePhiMaxP   to 26.      // [deg]  max bank in HOLD (path shaping only, no energy banks)
 set reYawMaxB   to 75.      // [deg]  max yaw (bank) command
@@ -1779,68 +1784,66 @@ set reKPhiMin   to 0.5.
 set reKPhiMax   to 1.2.
 set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for equilibrium glide
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
-// --- geometry (knobs to test) ---
-set reD1        to 20000.   // [m]    P1: the TURN ends on the final line this far before the target (only used if reD1Gap < 0)
-set reD1Gap     to 1000.    // [m]    P1 = P2 + this (P1 follows P2). A fixed P1 far out (22 km) capped the turn; sim: 8-19° more turned at the same P2 accuracy. -1 = use reD1
+// --- geometry ---
+set reD1Gap     to 1000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
 set reD2        to 3600.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
-set reBfRatio   to 0.6.    // [-]    ... and at least this x the predicted handover altitude
-set reKHdg      to 0.75.     // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
-set reLngPerDeg to 10.       // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
+set reBfRatio   to 0.6.     // [-]    ... and at least this x the predicted handover altitude
+set reKHdg      to 0.75.    // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
+set reLngPerDeg to 10.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
+set reHdgOverMax to 4-Scale*2.      // [deg]  max rotation of the final line past the tower line
 // --- turn ---
-set reAoATurn   to 57.      // [deg]  AoA the turn is planned with
 set reAoATurnMin to 52.     // [deg]  lowest AoA in TURN (TURN AoA range = reAoATurnMin .. reAoARetMax, set by the energy)
-set reKTrig     to 0.95.     // [-]    turn planned at sin(φ) = k·sin(φ_max)  (rest = reserve for the closed-loop bank)
-set reKTurnL    to 0.98.     // [-]    lift factor of the turn in the forward sim (lower = wider turn planned)
-set rePhiFbMin  to 10.      // [deg]  lowest TURN bank
+set reKTrig     to 0.95.    // [-]    turn planned at sin(φ) = k·sin(φ_max)  (rest = reserve for the closed-loop bank)
+set reKTurnL    to 1.0.     // [-]    lift factor of the turn in the forward sim (lower = wider turn planned)
+set rePhiFbMin  to 5.       // [deg]  lowest TURN bank
+set reTurnLag   to 2.       // [s]    the planned turn (from wings level) starts this much after the TURN command (attitude lag)
 set reFinHdg    to 2.       // [deg]  TURN ends (FINAL) below this remaining heading change; no TURN for less than this
-set reKD        to 0.5.     // [-]    turn start state predicted this share of the way to the turn start (0 = as if turning now)
-set reCMax      to 120.     // [deg]  largest turn the aim solver tries
-set reAimIt     to 1.       // [-]    extra solver steps per plan for the turn angle (warm-started)
-set reAimFast   to true.    // [-]    turn angle by a 2-sim secant around the last solution (the bracket needed 3-6 sims, ~50% of a HOLD plan); full bracket every reAimFull plans or if the secant fails
-set reAimFull   to 4.       // [-]    every n-th HOLD plan uses the full bracket
-// --- heading goal (rotation of the final line toward the ship) ---
-set reRelaxStepMax to 6.   // [deg]  max heading-goal step per plan (the time-scaled steps reached 8-9° and cycled)
-set reMaxTurn   to true.    // [-]    max turn: the heading goal goes back down (bigger turn) whenever the best-range prediction has a surplus, down to an overshoot past the tower line
-set reHdgOverMax to 5.      // [deg]  max overshoot past the tower line (the bellyflop turns it back)
-set reHdgOverK  to 0.15.    // [-]    overshoot = min(reHdgOverMax, k · tower rotation)  (15° -> 2.3°, 25° -> 3.8°, >= 33° -> 5°)
-set reMxMrg     to 3000.    // [m]    range kept in reserve (beyond reXTol) before a surplus is turned into more heading
-set reD2Rest    to 0.       // [m/deg] P2 moves this much further out per degree left to the bellyflop (was 40: the lateral correction costs the bellyflop range, it doesn't need more distance)
-set reRelaxDnK  to 0.5.     // [-]    heading-goal steps back down (bigger turn on a surplus) are this share of the up steps (damps the up/down cycling)
-set reKRelaxOn  to true.    // [-]    if the planned turn can't be flown: lower the heading goal (bellyflop aligns the rest)
-set reKeepAway  to true.    // [-]    HOLD keeps steering toward the planned (bigger) turn angle after the turn start has passed, instead of holding the heading
-set reCapBurn   to true.    // [-]    turn can't be flown: first spend the range surplus (higher AoA -> slower turn start -> tighter turn), lower the heading goal only when none is left
-set reRelaxRate to 1.       // [deg/s] how fast the heading goal may move
-set reXTol      to 1500.    // [m]    predicted range miss (at the AoA limit) before the heading goal is moved
-set reDnLead    to 24.      // [s]    a range surplus may only enlarge the turn while the turn start is at least this far ahead
-set reSideDb    to 5000.    // [m]    lateral deadband for choosing the turn side
-set reBetaMin   to 4.       // [deg]  a lowered heading goal never rotates the final line closer than this to the ship
+set reKLate     to 1.1.     // [-]    safety: still no TURN at reKLate x reVTerm -> FINAL
+// --- final line rotation (reRelax) ---
+set reKTCap     to 0.9.     // [-]    the planned turn may use this share of what a turn started now could still fly; more -> reRelax up
+set reCapEvery  to 4.       // [-]    turn-now capacity sim every n-th HOLD plan
+set reRelaxRate to 1.       // [deg/s] max reRelax change from the turn capacity
+set reABandLo   to 4.       // [deg]  energy band: HOLD AoA below reAoAMinP + this -> smaller turn (reRelax up) ...
+set reABandHi   to 6.       // [deg]  ... above reAoAMaxP - this -> bigger turn (reRelax down, at most to -reHdgOverMax)
+set reKRelaxE   to 0.1.     // [deg/s per deg] energy band gain
+set reRelaxRateE to 0.5.    // [deg/s] max reRelax change from the energy band
+set reKCap      to 0.97.    // [-]    converged plan, aim saturated, roll-out below k·reVTerm and past P2: turn too big -> reRelax up
+set reKCapT     to 0.9.     // [-]    TURN at full bank and roll-out below k·reVTerm: reRelax up
+set reNConv     to 3.       // [-]    plans in a row within reYTol / reXTolC before the converged-plan rule may act
+set reYTol      to 3000.    // [m]    lateral tolerance of a converged plan (or 2% of the lateral distance)
+set reXTolC     to 2000.    // [m]    range tolerance of a converged plan (or 2% of the distance)
 // --- HOLD ---
-set reHoldTh    to 32.      // [s]    HOLD heading time constant toward the planned heading (larger = calmer bank)
-set reKLate     to 1.5.     // [-]    no TURN by k·reVTerm (or by half of P1): go FINAL
-set reAoAHold   to aoa.      // [deg]  HOLD flies this AoA (efficient, stays high) while a predicted range surplus is within the tolerance
-set reKTolR     to 0.24.     // [-]    ... tolerance = reXTol + k·(distance left to P2); a predicted shortfall is always corrected at once
-set reKBurn     to 0.42.     // [-]    ... and never more surplus than this share of what max AoA could still burn off
-set reKMarg     to 0.024.     // [-]    energy reserve: HOLD plans to reach P2 with k·(distance left) to spare; TURN/FINAL burn it off if not needed
-set reQStart    to 0.002.   // [atm]  guidance only starts above this dynamic pressure (no start on burn/RCS/warp accelerations)
+set reHoldTh    to 32.      // [s]    HOLD heading time constant toward rePsiH (larger = calmer bank); the sim flies the same law
+set reAStep     to 5.       // [deg]  max AoA step per plan
+set rePsiStep   to 4.       // [deg]  max aim-heading step per plan
+set rePsiWin    to 15.      // [deg]  aim heading at most this far from the current heading (the HOLD bank can't fly more: anti-windup)
+set reLagMin    to 0.3.     // [-]    aim heading frozen when the straight leg is too short for the HOLD law to fly a change (the turn start does the rest)
+set reY1Init    to 0.3.     // [-]    first guess of the turn start: this share of the lateral distance (early side: the turn completes)
+set reNSlope    to 4.       // [-]    AoA slope (range per degree) refreshed every n-th plan (second sim)
+set reTrigLead  to 6.       // [s]    no new HOLD plan when the turn start is closer than this (the trigger is then checked every call)
+set reQStart    to 0.002.
 // --- forward sim ---
-set reSimDtMax  to 8.      // [s]    max step
+set reSimDtMax  to 8.       // [s]    max step
 set reSimDE     to 0.06.    // [-]    max speed loss per step
 set reSimDPsi   to 3.       // [deg]  max heading change per step (turn)
-set reSimNMax   to 50.     // [-]    max steps per sim
-set reSimStretch to 0.4.   // [-]    after this share of reSimNMax the steps get coarser (up to 4×), so the sim still reaches its end
+set reSimNMax   to 50.      // [-]    max steps per sim
+set reSimStretch to 0.4.    // [-]    after this share of reSimNMax the steps get coarser (up to 4×), so the sim still reaches its end
+set reSimVK     to 0.9.     // [-]    S/G phases stop below this x reVTerm
+set reSimVKT    to 0.5.     // [-]    a turn may run down to this x reVTerm (its roll-out speed shows an energy shortfall)
+set reRAOffW    to 6.       // [Mach] the measured axial/normal offset is used in full at the current Mach, fading to 0 this far away
 set reTauAero   to 5.       // [s]    filter of the axial/normal force ratio
 // --- after the turn (FINAL) ---
 set reFinPhi    to 80.      // [deg]  max bank in FINAL
 set reFinTv     to 10.      // [s]    FINAL lateral-speed loop time constant (≥ ~1.5× the bank response lag)
 set reFinTp     to 20.      // [s]    FINAL position loop time constant (≈ 2·reFinTv for ζ ≈ 0.7)
 set reFinLead   to 6.       // [s]    FINAL: lateral speed predicted this far ahead from the measured lateral accel (bank lag)
-set reSpPeriod  to 3.       // [s]    HOLD plan interval (each plan runs ~4-8 forward sims)
-set reSpPeriodT to 1.       // [s]    TURN / FINAL plan and HOLD turn-trigger check interval (short sims)
+set reSpPeriod  to 3.       // [s]    HOLD plan interval (and FINAL while V > reKPerV x reVTerm)
+set reSpPeriodT to 1.       // [s]    TURN / late FINAL plan interval
+set reKPerV     to 3.       // [-]    FINAL plans every reSpPeriodT below this x reVTerm
 // --- windows / terminal ---
 set reLMin      to 0.3.     // [m/s²] min lift to run (true lift now; the old 1.0 included the ~0.65 m/s² rotating-frame artifact)
 set reFrameFix  to true.    // [-]    remove KSP's rotating-frame artifact from the measured aero accel (below ~100 km the game frame turns with the planet)
-set reMachOn    to true.    // [-]    forward sim: normal force = calibrated value x reFTab(Mach) (not AoA-dependent), axial/normal = measured offset + reRTab(Mach) (fit to the v10e Stock log)
-set reWarpMaxG  to 1.       // [-]    max physics-warp index while the path guidance runs (1 = 2x, 2 = 3x, 3 = 4x). HOLD plans must stay below ~12 s apart (sim); with reAimFast 4x is ~10-12 s. -1 = no cap
+set reWarpMaxG  to 1.       // [-]    max physics-warp index while the path guidance runs (1 = 2x, 2 = 3x, 3 = 4x). -1 = no cap
 set reRAMinN    to 1.5.     // [m/s²] learn the axial/normal ratio only above this normal accel
 set reVEnd      to 340.
 set reAltEnd    to 750.
@@ -1855,12 +1858,9 @@ set reYawLimT   to 90.      // [deg]  bellyflop: yaw beyond the roll coordinatio
 set reAoAMinT   to 74.
 set reAoAMaxT   to 87.
 set reTermPred  to true.    // [-]    bellyflop range: AoA from the glide ratio still needed, incl. the distance the excess horizontal speed still carries
-set reTermKR    to 1.04.    // [-]    bellyflop glide ratio r = k·cot(AoA)
+set reTermKR    to 1.1.    // [-]    bellyflop glide ratio r = k·cot(AoA)
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
-set reTermHEnd  to 2400.    // [m]    bellyflop: below this height the plan flies the landing AoA (LandingAoA, the AoA Trajectories and the landing burn are calibrated with)
-set reTurnMax   to true.   // [-]    true: TURN banks at least the planned turn bank and turns toward the tower heading (+ overshoot) instead of rolling out on the heading-goal line
-set reTurnLateK to 0.5.     // [-]    with reTurnMax: start the TURN later, so the turn would end this share of the line gap at P2 past the heading-goal line (toward the tower line)
-set reCapLead   to true.   // [-]    true: no heading-goal step for the turn-cap in the last reDnLead s before the TURN
+set reTermHEnd  to 800.    // [m]    bellyflop: below this height the plan flies the landing AoA (LandingAoA, the AoA Trajectories and the landing burn are calibrated with)
 set reFinLMin   to 2.       // [m/s²] FINAL: bank command fades out below this lift (at AoA 80 the lift went to 0 and the lateral loop swung the yaw from -51 to +19 just before handover)
 set reGamMinT   to 42.      // [deg] shallowest allowed descent angle
 set reVhFloor   to 42.      // [m/s] max hV never goes below this
@@ -1902,41 +1902,41 @@ function reLogHead {                                // once per program run: set
         set reLogT0 to time:seconds.
         if reLogClear and exists(reLogFile) deletepath(reLogFile).
         set reLogLast to 0.
-        LOG ("# ReGuid log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | kHdg " + reKHdg + " | D1 " + reD1 + " | D2 " + reD2 + " | AoAHold " + reAoAHold + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurn " + reAoATurn + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTurnL " + reKTurnL + " | KTrig " + reKTrig + " | HoldTh " + reHoldTh + " | KTolR " + reKTolR + " | KBurn " + reKBurn + " | KMarg " + reKMarg + " | DnLead " + reDnLead + " | KeepAway " + reKeepAway + " | CapBurn " + reCapBurn + " | SimNMax " + reSimNMax + " | SpPeriod " + reSpPeriod + " | VTerm " + reVTerm + " | DobMarginDeg " + reDobMarginDeg + " | LMin " + reLMin + " | FrameFix " + reFrameFix + " | MachOn " + reMachOn + " | WarpMaxG " + reWarpMaxG + " | BfRatio " + reBfRatio + " | LngPerDeg " + reLngPerDeg + " | RelaxDnK " + reRelaxDnK + " | D1Gap " + reD1Gap + " | RelaxStepMax " + reRelaxStepMax + " | MaxTurn " + reMaxTurn + " | HdgOverMax " + reHdgOverMax + " | HdgOverK " + reHdgOverK + " | MxMrg " + reMxMrg + " | D2Rest " + reD2Rest + " | AimFast " + reAimFast + " | TermPred " + reTermPred + " | TermKR " + reTermKR + " | TermKTau " + reTermKTau + " | FinLMin " + reFinLMin + " | TermHEnd " + reTermHEnd + " | CapLead " + reCapLead + " | TurnMax " + reTurnMax + " | TurnLateK " + reTurnLateK + " | ipu " + config:ipu + " | warp " + kuniverse:timewarp:rate) to reLogFile.
-        LOG "t,mode,V,alt,vs,gam,dist,x,y,psi,aoaCmd,aoa,yaw,phiMeas,kPhi,lift,q_kPa,cn,eps,turnPlan,dTurnStart,passed,cap,yEnd,hT,vT,h1,v1,rangeErr,xLo,xHi,relax,aH,aT,phFB,aF,simN,lngErr,latErr,lat,lng,dtUpd,mach,rA,rAOff,Nn,warp,hEnd,xH,d1,tLead,relaxMin" to reLogFile.
+        LOG ("# ReGuid v11 log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | RSS tables " + RSS + " | kHdg " + reKHdg + " | D1Gap " + reD1Gap + " | D2 " + reD2 + " | BfRatio " + reBfRatio + " | LngPerDeg " + reLngPerDeg + " | HdgOverMax " + reHdgOverMax + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurnMin " + reAoATurnMin + " | AoARetMax " + reAoARetMax + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTrig " + reKTrig + " | KTurnL " + reKTurnL + " | HoldTh " + reHoldTh + " | KTCap " + reKTCap + " | CapEvery " + reCapEvery + " | RelaxRate " + reRelaxRate + " | ABandLo " + reABandLo + " | ABandHi " + reABandHi + " | KRelaxE " + reKRelaxE + " | KCap " + reKCap + " | KCapT " + reKCapT + " | PsiWin " + rePsiWin + " | LagMin " + reLagMin + " | Y1Init " + reY1Init + " | NSlope " + reNSlope + " | SimNMax " + reSimNMax + " | SimDtMax " + reSimDtMax + " | SimVKT " + reSimVKT + " | RAOffW " + reRAOffW + " | SpPeriod " + reSpPeriod + " | SpPeriodT " + reSpPeriodT + " | VTerm " + reVTerm + " | LMin " + reLMin + " | FrameFix " + reFrameFix + " | WarpMaxG " + reWarpMaxG + " | TermPred " + reTermPred + " | TermKR " + reTermKR + " | TermKTau " + reTermKTau + " | FinLMin " + reFinLMin + " | TermHEnd " + reTermHEnd + " | ipu " + config:ipu + " | warp " + kuniverse:timewarp:rate) to reLogFile.
+        LOG "t,mode,V,alt,vs,gam,dist,x,y,psi,aoaCmd,aoa,yaw,phiMeas,kPhi,lift,q_kPa,cn,eps,psiH,y1,nConv,capShort,yEnd,vS,psiS,xR,vR,rangeErr,slA,dPsiMax,relax,aH,aT,phFB,aF,simN,lngErr,latErr,lat,lng,dtUpd,mach,rA,rAOff,Nn,warp,hEnd,xH,kT,nPlan,rot" to reLogFile.
     }
 }
 
 function reLogEv {                                  // event line (also to the normal log)
-    parameter msg.
-    LogToFile(msg).
+    parameter logMessage.
+    LogToFile(logMessage).
     if reLogOk() {
         reLogHead().
-        LOG ("# " + round(time:seconds - reLogT0, 1) + " " + msg) to reLogFile.
+        LOG ("# " + round(time:seconds - reLogT0, 1) + " " + logMessage) to reLogFile.
     }
 }
 
 function reLogRow {                                 // one state row every reLogPeriod
-    parameter lTag, lX, lY, lPsi, lG, lLift, lPhi, lA.
+    parameter logTag, logX, logY, logPsi, logGamma, logLift, logPhi, logAoA.
     if not reLogOk() return.
     reLogHead().
-    local per is reLogPeriod.
-    if lTag = "TERM" set per to reLogPeriodT.
-    if time:seconds < reLogLast + per return.
+    local logPeriod is reLogPeriod.
+    if logTag = "TERM" set logPeriod to reLogPeriodT.
+    if time:seconds < reLogLast + logPeriod return.
     set reLogLast to time:seconds.
-    local eL is 0.  local eT is 0.
-    if (defined LngLatErrorList) and LngLatErrorList:typename = "List" and LngLatErrorList:length > 1 { set eL to LngLatErrorList[0]. set eT to LngLatErrorList[1]. }
-    LOG (round(time:seconds - reLogT0, 1) + "," + lTag + "," + round(airspeed, 1) + "," + round(altitude) + "," + round(verticalspeed, 1) + "," + round(lG, 2) + "," + round(reArc(ship:position, TgtLandingzone:position)) + "," + round(lX) + "," + round(lY) + "," + round(lPsi, 2)
-        + "," + round(reAoACmd, 1) + "," + round(lA, 1) + "," + round(reYawCmd, 1) + "," + round(lPhi, 1) + "," + round(reKPhi, 3) + "," + round(lLift, 2) + "," + round(ship:q*101.325, 3) + "," + reEqCN + "," + round(reEps, 4)
-        + "," + round(reCS, 1) + "," + round(reDT) + "," + reTBeh + "," + reCapBad + "," + round(reYEnd) + "," + round(reHT) + "," + round(reVT) + "," + round(reH1) + "," + round(reV1)
-        + "," + round(reRangeErr) + "," + round(reXLo - reXH) + "," + round(reXHi - reXH) + "," + round(reRelax, 2) + "," + round(reAH, 1) + "," + round(reAT, 1) + "," + round(rePhFB, 1) + "," + round(reAF, 1) + "," + reSimNP
-        + "," + round(eL) + "," + round(eT) + "," + round(ship:geoposition:lat, 5) + "," + round(ship:geoposition:lng, 5)
-        + "," + round(reDtG, 2) + "," + round(reMach, 2) + "," + round(reRA, 3) + "," + round(reRAOff, 3) + "," + reEqNn + "," + kuniverse:timewarp:rate + "," + round(reHEnd) + "," + round(reXH) + "," + round(reD1E) + "," + round(min(9999, reTLead)) + "," + round(reRelaxF, 1)) to reLogFile.
+    local logLngErr is 0.  local logLatErr is 0.
+    if (defined LngLatErrorList) and LngLatErrorList:typename = "List" and LngLatErrorList:length > 1 { set logLngErr to LngLatErrorList[0]. set logLatErr to LngLatErrorList[1]. }
+    LOG (round(time:seconds - reLogT0, 1) + "," + logTag + "," + round(airspeed, 1) + "," + round(altitude) + "," + round(verticalspeed, 1) + "," + round(logGamma, 2) + "," + round(reArc(ship:position, TgtLandingzone:position)) + "," + round(logX) + "," + round(logY) + "," + round(logPsi, 2)
+        + "," + round(reAoACmd, 1) + "," + round(logAoA, 1) + "," + round(reYawCmd, 1) + "," + round(logPhi, 1) + "," + round(reKPhi, 3) + "," + round(logLift, 2) + "," + round(ship:q*101.325, 3) + "," + reEqCN + "," + round(reEps, 4)
+        + "," + round(rePsiH, 2) + "," + round(reY1) + "," + reNConvN + "," + reCapShort + "," + round(reYEnd) + "," + round(reVS) + "," + round(rePsiS, 1) + "," + round(reXR) + "," + round(reVR)
+        + "," + round(reRangeErr) + "," + round(reSlA) + "," + round(reDPsiMax, 1) + "," + round(reRelax, 2) + "," + round(reAH, 1) + "," + round(reAT, 1) + "," + round(rePhFB, 1) + "," + round(reAF, 1) + "," + reSimNP
+        + "," + round(logLngErr) + "," + round(logLatErr) + "," + round(ship:geoposition:lat, 5) + "," + round(ship:geoposition:lng, 5)
+        + "," + round(reDtG, 2) + "," + round(reMach, 2) + "," + round(reRA, 3) + "," + round(reRAOff, 3) + "," + reEqNn + "," + kuniverse:timewarp:rate + "," + round(reHEnd) + "," + round(reXH) + "," + round(reKT, 3) + "," + reNPlan + "," + round(reRot, 1)) to reLogFile.
 }
 
 function reArc {                                    // great-circle distance [m]
-    parameter pA, pB.
-    return body:radius * vang(pA - body:position, pB - body:position) * constant:pi/180.
+    parameter arcPosA, arcPosB.
+    return body:radius * vang(arcPosA - body:position, arcPosB - body:position) * constant:pi/180.
 }
 
 function ReGuidInit {
@@ -1948,7 +1948,9 @@ function ReGuidInit {
     set reSunPrev  to (sun:position - body:position):normalized.
     set reGasK     to 1.4*8.3145/0.029.
     if body:atm:exists set reGasK to body:atm:adiabaticindex*8.3145/max(0.001, body:atm:molarmass).   // [J/(kg K)] gamma·R/M for the speed of sound
-    set reEqNn     to 0.  set reRA to -9.  set reRAOff to 0.  set reMach to 0.  set reDtG to 0.  set reHPlanPrev to -1.  set reHEnd to 0.  set reD1E to reD1.
+    set reEqNn     to 0.  set reRA to -9.  set reRAOff to 0.  set reMach to 0.  set reDtG to 0.  set reHEnd to 0.
+    set reRAKAoA   to 0.
+    if RSS set reRAKAoA to 0.025.                                         // [1/deg] axial/normal ratio grows 2.5% per degree below AoA 65 (RSS log fit)
     set reAeroV    to v(0,0,0).
     if not (defined reApprHdg) set reApprHdg to 0.
     set reAoATrim  to -1.
@@ -1958,149 +1960,216 @@ function ReGuidInit {
     set reDbgPhiM  to 0.
     set reEps      to 0.
     set reSpLast   to 0.
-    set reSigP to 1.  set reSigT to 1.  set reSigR to 1.
-    set reTurnOn to false.  set reTrig to "".  set reTurnNeed to 0.
-    set reSimPhi to 45.  set reEqPhi to 60.
-    set reEqRot to 0.  set reEqCN to 1.  set reEqRho to 1.  set reSimVK to 0.9.
-    set reRelax to 0.  set reRelax0 to -1.  set reRelaxRoom to 0.  set reRelaxLog to 0.  set reRelaxF to 0.  set reTLead to 0.  set reAimSl to -1.
-    set reCS to -1.  set reTX to 0.  set reTY to 0.  set reDT to 0.  set reDPrev to 0.  set reChi to 0.
-    set reTBeh to false.  set reCapBad to false.  set reYEnd to 0.
+    set reSigP to 1.  set reSigR to 1.
+    set reTurnOn to false.  set reTrig to "".
+    set reSimPhi to 45.  set reEqPhi to 60.  set reSimSinH to sin(rePhiMaxP).  set reDragNow to 1.
+    set reEqRot to 0.  set reEqCN to 1.
+    set reRelax to 0.  set reRot to -1.
+    set rePsiH to -999.  set reY1 to 0.  set reKT to 0.35.  set reSlA to 0.  set reNConvN to 0.  set reCapShort to false.  set reDPsiMax to 0.
+    set reYEnd to 0.  set reVS to 0.  set rePsiS to 0.  set reXR to 0.  set reVR to 0.
     set reAH to -1.  set reAT to -1.  set reAF to -1.  set rePhFB to 45.
-    set reXLo to 0.  set reXHi to -1e9.  set reXH to 0.  set reNPlan to 0.  set reSimN to 0.  set reSimNP to 0.  set reTrigLast to 0.
-    set reHT to 0.  set reVT to 0.  set reH1 to 0.  set reV1 to 0.
+    set reXH to 0.  set reNPlan to 0.  set reSimN to 0.  set reSimNP to 0.  set reSimXVT to 1e12.
     set reRangeErr to 0.
-    set rePred to list(0, 0, 0).  set reAct to list(0, 0, 0).
+    set reTurnLog to list(0, 0, 0).  set reRollLog to list(0, 0, 0).
     set reInit to true.
 }
 
-function reLDa {          // L/D at AoA la [deg]: normal force ∝ sin²α plus the measured axial share reEps
-    parameter la.
-    local s is sin(la).
-    local c is cos(la).
-    return (s*s*c - reEps*s)/max(0.01, s*s*s + reEps*c).
-}
-
-function reFTab {          // normal force vs Mach, relative to M >= 4 (fit to the v10e Stock log; same numbers inline in reFSim)
-    parameter tm.
-    if tm >= 4 return 1.
-    if tm >= 3.2 return 1.05 - 0.0625*(tm - 3.2).
-    if tm >= 2.5 return 1.4 - 0.5*(tm - 2.5).
-    if tm >= 2 return 1.68 - 0.56*(tm - 2).
-    if tm >= 1.5 return 1.8 - 0.24*(tm - 1.5).
-    if tm >= 1.2 return 1.9 - 0.333*(tm - 1.2).
+function reFTab {          // normal force vs Mach, relative to the hypersonic value (Stock: fit to the v10e log, RSS: fit to the two RSS logs; same numbers inline in reFSim)
+    parameter tabMach.
+    if RSS {
+        if tabMach >= 10 return 1.
+        if tabMach >= 8 return 1.036 - 0.018*(tabMach - 8).
+        if tabMach >= 6 return 0.893 + 0.0715*(tabMach - 6).
+        if tabMach >= 4 return 0.893.
+        if tabMach >= 3 return 1.036 - 0.143*(tabMach - 3).
+        if tabMach >= 2 return 1.286 - 0.25*(tabMach - 2).
+        if tabMach >= 1.5 return 1.5 - 0.428*(tabMach - 1.5).
+        if tabMach >= 1 return 1.643 - 0.286*(tabMach - 1).
+        return 1.643.
+    }
+    if tabMach >= 4 return 1.
+    if tabMach >= 3.2 return 1.05 - 0.0625*(tabMach - 3.2).
+    if tabMach >= 2.5 return 1.4 - 0.5*(tabMach - 2.5).
+    if tabMach >= 2 return 1.68 - 0.56*(tabMach - 2).
+    if tabMach >= 1.5 return 1.8 - 0.24*(tabMach - 1.5).
+    if tabMach >= 1.2 return 1.9 - 0.333*(tabMach - 1.2).
     return 1.9.
 }
 
-function reRTab {          // axial/normal force ratio vs Mach (fit to the v10e Stock log; same numbers inline in reFSim)
-    parameter tm.
-    if tm >= 5 return 0.03.
-    if tm >= 4 return 0.065 - 0.035*(tm - 4).
-    if tm >= 3.25 return 0.045 + 0.02667*(tm - 3.25).
-    if tm >= 2.67 return 0.0776*(tm - 2.67).
-    if tm >= 2 return -0.035 + 0.0522*(tm - 2).
-    if tm >= 1.63 return -0.012 - 0.0622*(tm - 1.63).
-    if tm >= 1.29 return 0.045 - 0.1676*(tm - 1.29).
-    return 0.1 - 0.1897*(max(1, tm) - 1).
-}
-
-function reFSim {
-    parameter fx, fy, fp, fv, fh, fg, fb, fPh.   // [m] [m] [deg heading vs line] [m/s] [m] [deg flight path angle] [deg effective bank] 
-    local fOut is list().
-    local fS is 0.
-    local fN is 0.
-    local fRate is max(0.5, reBankRate*reKPhi).                                   // [deg/s] effective bank rate
-    for fq in fPh {
-        local fK is fq[0].
-        local fSa is sin(fq[1]).
-        local fCa is cos(fq[1]).
-        local fCL is reEqCN*max(0.01, fSa*fSa*cos(fq[1]) - reEps*fSa).           // lift per (p/T)·V²
-        if fK = "T" set fCL to fCL*reKTurnL.
-        local fLD is max(0.05, reLDa(fq[1])).
-        local fSg is 1.
-        if fp > 0 set fSg to -1.                                                  // "T": direction that brings the heading to 0
-        local fTB is 0.
-        if fK = "T" set fTB to fSg*fq[2].
-        local fS0 is fS.
-        local fOk is false.
-        until fN >= reSimNMax or fh < 0 or fv < reSimVK*reVTerm {
-            if fK = "S" and fS - fS0 >= fq[3] { set fOk to true. break. }
-            if fK = "T" and fSg*fp >= -fq[3] { set fOk to true. break. }
-            if fK = "G" and fv <= fq[3] { set fOk to true. break. }
-            local fTk is max(1, body:atm:altitudetemperature(fh)).
-            local fPv is body:atm:altitudepressure(fh)/fTk*fv^2.                  // (p/T)·V²
-            local fL is 0.
-            if reMachOn and reEqNn > 0 {                                          // Mach-aware: more lift and a better L/D at lower Mach (reFTab / reRTab inline)
-                local fMa is fv/sqrt(reGasK*fTk).
-                local fF is 1.
-                if fMa < 4 {
-                    if fMa >= 3.2 set fF to 1.05 - 0.0625*(fMa - 3.2).
-                    else if fMa >= 2.5 set fF to 1.4 - 0.5*(fMa - 2.5).
-                    else if fMa >= 2 set fF to 1.68 - 0.56*(fMa - 2).
-                    else if fMa >= 1.5 set fF to 1.8 - 0.24*(fMa - 1.5).
-                    else if fMa >= 1.2 set fF to 1.9 - 0.333*(fMa - 1.2).
-                    else set fF to 1.9.
-                }
-                local fRa is 0.03.
-                if fMa < 5 {
-                    if fMa >= 4 set fRa to 0.065 - 0.035*(fMa - 4).
-                    else if fMa >= 3.25 set fRa to 0.045 + 0.02667*(fMa - 3.25).
-                    else if fMa >= 2.67 set fRa to 0.0776*(fMa - 2.67).
-                    else if fMa >= 2 set fRa to -0.035 + 0.0522*(fMa - 2).
-                    else if fMa >= 1.63 set fRa to -0.012 - 0.0622*(fMa - 1.63).
-                    else if fMa >= 1.29 set fRa to 0.045 - 0.1676*(fMa - 1.29).
-                    else set fRa to 0.1 - 0.1897*(max(1, fMa) - 1).
-                }
-                set fRa to fRa + reRAOff.
-                local fNn is reEqNn*fF*fPv.
-                set fL to max(0.01*fNn, fNn*(fCa - fRa*fSa)).
-                set fLD to max(0.05, fL/max(1e-9, fNn*(fSa + fRa*fCa))).
-                if fK = "T" set fL to fL*reKTurnL.
-            }
-            else set fL to fCL*fPv.
-            local fDt is max(0.5, min(reSimDtMax, reSimDE*fv*fLD/max(0.1, fL))).
-            local fSt is 1.                                                       // step stretch when the step budget runs low
-            if fN > reSimStretch*reSimNMax set fSt to 1 + 3*(fN - reSimStretch*reSimNMax)/max(1, (1 - reSimStretch)*reSimNMax).
-            set fDt to fDt*fSt.
-            if fK = "T" {
-                if abs(fb - fTB) > 0.5 set fDt to min(fDt, fSt).
-                local fDp is 57.2958*fL*abs(sin(fb))/max(1, fv)*fDt.
-                if fDp > reSimDPsi*fSt set fDt to fDt*reSimDPsi*fSt/fDp.
-                set fDt to max(0.2, fDt).
-            }
-            if fK = "S" set fDt to min(fDt, max(0.2, (fq[3] - (fS - fS0))/max(1, fv))).
-            set fb to fb + max(-fRate*fDt, min(fRate*fDt, fTB - fb)).
-            local fW is 57.2958*fL*sin(fb)/max(1, fv).                             // [deg/s] heading rate
-            local fDs is fv*cos(fg)*fDt.
-            local fPm is fp + 0.5*fW*fDt.
-            set fx to fx + fDs*cos(fPm).
-            set fy to fy + fDs*sin(fPm).
-            set fS to fS + fDs.
-            set fp to fp + fW*fDt.
-            if fK = "T" and fSg*fp > 0 set fp to 0.
-            local fR is body:radius + fh.
-            local fGv is body:mu/fR^2.
-            set fv to fv - (fL/fLD + fGv*sin(fg))*fDt.
-            set fg to fg + 57.2958*(fL*cos(fb) - (fGv - (fv + reEqRot)^2/fR)*cos(fg))/max(1, fv)*fDt.
-            set fh to fh + fv*sin(fg)*fDt.
-            set fN to fN + 1.
-        }
-        fOut:add(list(fx, fy, fp, fv, fh, fg, fS, fOk)).
+function reRTab {          // axial/normal force ratio vs Mach at AoA 65 (Stock: v10e log, RSS: RSS logs; same numbers inline in reFSim) and AoA tabAoA
+    parameter tabMach, tabAoA.
+    local tabRatio is 0.
+    if RSS {
+        if tabMach >= 22 set tabRatio to 0.21.
+        else if tabMach >= 20 set tabRatio to 0.20 + 0.005*(tabMach - 20).
+        else if tabMach >= 16 set tabRatio to 0.18 + 0.005*(tabMach - 16).
+        else if tabMach >= 12 set tabRatio to 0.155 + 0.00625*(tabMach - 12).
+        else if tabMach >= 8 set tabRatio to 0.095 + 0.015*(tabMach - 8).
+        else if tabMach >= 6 set tabRatio to 0.066 + 0.0145*(tabMach - 6).
+        else if tabMach >= 4 set tabRatio to 0.03 + 0.018*(tabMach - 4).
+        else if tabMach >= 3 set tabRatio to 0.03*(tabMach - 3).
+        else if tabMach >= 2 set tabRatio to 0.
+        else if tabMach >= 1.5 set tabRatio to -0.03 + 0.06*(tabMach - 1.5).
+        else set tabRatio to -0.03.
     }
-    set reSimN to reSimN + fN.
-    return fOut.
+    else {
+        if tabMach >= 5 set tabRatio to 0.03.
+        else if tabMach >= 4 set tabRatio to 0.065 - 0.035*(tabMach - 4).
+        else if tabMach >= 3.25 set tabRatio to 0.045 + 0.02667*(tabMach - 3.25).
+        else if tabMach >= 2.67 set tabRatio to 0.0776*(tabMach - 2.67).
+        else if tabMach >= 2 set tabRatio to -0.035 + 0.0522*(tabMach - 2).
+        else if tabMach >= 1.63 set tabRatio to -0.012 - 0.0622*(tabMach - 1.63).
+        else if tabMach >= 1.29 set tabRatio to 0.045 - 0.1676*(tabMach - 1.29).
+        else set tabRatio to 0.1 - 0.1897*(max(1, tabMach) - 1).
+    }
+    if tabRatio > 0 set tabRatio to tabRatio*(1 + reRAKAoA*(65 - tabAoA)).
+    return tabRatio.
 }
 
-function reAimG {         // aim residual of a turn of aC [deg] that ends at P1: bearing from the ship to its start T minus aC; returns list(residual, Tx, Ty, turn completes)
-    parameter aC, aV, aH, aG, aX, aY, aSg.
-    local o is reFSim(0, 0, -aSg*aC, aV, aH, aG, 0, list(list("T", reAoATurn, reSimPhi, 0)))[0].
-    local tx is -reD1E - o[0].
-    local ty is -o[1].
-    return list(-aSg*arctan2(ty - aY, tx - aX) - aC, tx, ty, o[7]).
+function reFSim {          // forward point-mass sim in the plan frame: final line = +x through the target, the ship's side = +y, psi = heading vs the line
+    parameter simX, simY, simPsi, simVel, simAlt, simGam, simBank, simPhases.   // [m] [m] [deg] [m/s] [m] [deg flight path angle] [deg effective bank, + turns toward +psi] [phase list]
+    // phase = list(kind, AoA, bank or heading, end):
+    //   "S"  straight: the HOLD law flies the heading toward the given heading (time constant reHoldTh, bank sin = reSimSinH); ends at y <= end
+    //   "T"  turn at the given bank toward heading = end; may run down to reSimVKT x reVTerm
+    //   "G"  wings level glide; ends at V <= end (the last step is interpolated back to it)
+    // returns one list per phase: (x, y, psi, V, alt, gamma, path, completed, bank, ds/dlnV at the end) and reSimXVT = x where V passed reVTerm (1e12 = not reached)
+    local simOut is list().
+    local simPath is 0.
+    local simSteps is 0.
+    local simBankRate is max(0.5, reBankRate*reKPhi).                     // [deg/s] effective bank rate
+    local simStretchAt is reSimStretch*reSimNMax.
+    local simPrevX is simX.  local simPrevY is simY.  local simPrevAlt is simAlt.  local simPrevPath is 0.  local simPrevVel is simVel.
+    local simSpeedLoss is reDragNow.                                       // [m/s²] dV/dt of the last step (for ds/dlnV)
+    local simOffset is reRAOff.  local simMachNow is reMach.  local simOffW is reRAOffW.
+    set reSimXVT to 1e12.
+    for simPhase in simPhases {
+        local simKind is simPhase[0].
+        local simSinA is sin(simPhase[1]).
+        local simCosA is cos(simPhase[1]).
+        local simKAoA is 1 + reRAKAoA*(65 - simPhase[1]).
+        local simEnd is simPhase[3].
+        local simTurnSign is 1.
+        local simBankTgt is 0.
+        if simKind = "T" { if simPsi > simEnd set simTurnSign to -1. set simBankTgt to simTurnSign*simPhase[2]. }
+        local simFloor is reSimVK*reVTerm.
+        if simKind = "T" set simFloor to reSimVKT*reVTerm.
+        local simDone is false.
+        local simLagLeft is 0.                                             // a turn from wings level starts after the attitude lag
+        if simKind = "T" and abs(simBank) < 1 set simLagLeft to reTurnLag.
+        until simSteps >= reSimNMax or simAlt < 0 or simVel < simFloor {
+            if simKind = "S" { if simY <= simEnd { set simDone to true. break. } }
+            else if simKind = "T" { if simTurnSign*(simPsi - simEnd) >= 0 { set simDone to true. break. } }
+            else if simVel <= simEnd { set simDone to true. break. }
+            local simTemp is max(1, body:atm:altitudetemperature(simAlt)).
+            local simMach is simVel/sqrt(reGasK*simTemp).
+            local simNorm is reEqNn*body:atm:altitudepressure(simAlt)/simTemp*simVel^2.   // [m/s²] normal force, before the Mach factor
+            local simRatio is 0.                                           // axial/normal force ratio
+            if RSS {
+                if simMach < 10 {
+                    if simMach >= 8 set simNorm to simNorm*(1.036 - 0.018*(simMach - 8)).
+                    else if simMach >= 6 set simNorm to simNorm*(0.893 + 0.0715*(simMach - 6)).
+                    else if simMach >= 4 set simNorm to simNorm*0.893.
+                    else if simMach >= 3 set simNorm to simNorm*(1.036 - 0.143*(simMach - 3)).
+                    else if simMach >= 2 set simNorm to simNorm*(1.286 - 0.25*(simMach - 2)).
+                    else if simMach >= 1.5 set simNorm to simNorm*(1.5 - 0.428*(simMach - 1.5)).
+                    else if simMach >= 1 set simNorm to simNorm*(1.643 - 0.286*(simMach - 1)).
+                    else set simNorm to simNorm*1.643.
+                }
+                if simMach >= 22 set simRatio to 0.21.
+                else if simMach >= 16 set simRatio to 0.18 + 0.005*(simMach - 16).
+                else if simMach >= 12 set simRatio to 0.155 + 0.00625*(simMach - 12).
+                else if simMach >= 8 set simRatio to 0.095 + 0.015*(simMach - 8).
+                else if simMach >= 6 set simRatio to 0.066 + 0.0145*(simMach - 6).
+                else if simMach >= 4 set simRatio to 0.03 + 0.018*(simMach - 4).
+                else if simMach >= 3 set simRatio to 0.03*(simMach - 3).
+                else if simMach < 2 set simRatio to max(-0.03, -0.03 + 0.06*(simMach - 1.5)).
+            }
+            else {
+                if simMach < 4 {
+                    if simMach >= 3.2 set simNorm to simNorm*(1.05 - 0.0625*(simMach - 3.2)).
+                    else if simMach >= 2.5 set simNorm to simNorm*(1.4 - 0.5*(simMach - 2.5)).
+                    else if simMach >= 2 set simNorm to simNorm*(1.68 - 0.56*(simMach - 2)).
+                    else if simMach >= 1.5 set simNorm to simNorm*(1.8 - 0.24*(simMach - 1.5)).
+                    else if simMach >= 1.2 set simNorm to simNorm*(1.9 - 0.333*(simMach - 1.2)).
+                    else set simNorm to simNorm*1.9.
+                }
+                if simMach >= 5 set simRatio to 0.03.
+                else if simMach >= 4 set simRatio to 0.065 - 0.035*(simMach - 4).
+                else if simMach >= 3.25 set simRatio to 0.045 + 0.02667*(simMach - 3.25).
+                else if simMach >= 2.67 set simRatio to 0.0776*(simMach - 2.67).
+                else if simMach >= 2 set simRatio to -0.035 + 0.0522*(simMach - 2).
+                else if simMach >= 1.63 set simRatio to -0.012 - 0.0622*(simMach - 1.63).
+                else if simMach >= 1.29 set simRatio to 0.045 - 0.1676*(simMach - 1.29).
+                else set simRatio to 0.1 - 0.1897*(max(1, simMach) - 1).
+            }
+            if simRatio > 0 set simRatio to simRatio*simKAoA.
+            set simRatio to simRatio + simOffset*max(0, 1 - abs(simMach - simMachNow)/simOffW).   // measured offset, fading away from the current Mach
+            local simLift is max(0.01*simNorm, simNorm*(simCosA - simRatio*simSinA)).
+            local simDrag is max(1e-4, simNorm*(simSinA + simRatio*simCosA)).
+            if simKind = "T" set simLift to simLift*reKTurnL.
+            local simDt is max(0.5, min(reSimDtMax, reSimDE*simVel/simDrag)).
+            local simStretch is 1.                                         // step stretch when the step budget runs low
+            if simSteps > simStretchAt set simStretch to 1 + 3*(simSteps - simStretchAt)/max(1, reSimNMax - simStretchAt).
+            set simDt to simDt*simStretch.
+            if simKind = "S" { if simPsi < 0 set simDt to max(0.2, min(simDt, (simY - simEnd)/max(1, -simVel*sin(simPsi)) + 0.2)). }   // end on the turn-start line
+            else if simKind = "T" {
+                if abs(simBank - simBankTgt) > 0.5 set simDt to min(simDt, simStretch).
+                local simStepPsi is 57.2958*simLift*abs(sin(simBank))/max(1, simVel)*simDt.
+                if simStepPsi > reSimDPsi*simStretch set simDt to simDt*reSimDPsi*simStretch/simStepPsi.
+                set simDt to max(0.2, simDt).
+            }
+            local simBankGoal is simBankTgt.
+            if simLagLeft > 0 { set simBankGoal to 0. set simDt to max(0.2, min(simDt, simLagLeft)). set simLagLeft to simLagLeft - simDt. }
+            set simPrevX to simX.  set simPrevY to simY.  set simPrevAlt to simAlt.  set simPrevPath to simPath.  set simPrevVel to simVel.
+            local simTurnRate is 0.                                        // [deg/s]
+            if simKind = "S" {
+                set simBank to 0.
+                local simRateMax is 57.2958*simLift*reSimSinH/max(1, simVel).
+                set simTurnRate to max(-simRateMax, min(simRateMax, (simPhase[2] - simPsi)/max(simDt, reHoldTh))).
+            }
+            else {
+                set simBank to simBank + max(-simBankRate*simDt, min(simBankRate*simDt, simBankGoal - simBank)).
+                set simTurnRate to 57.2958*simLift*sin(simBank)/max(1, simVel).
+            }
+            local simDs is simVel*cos(simGam)*simDt.
+            local simPsiMid is simPsi + 0.5*simTurnRate*simDt.
+            set simX to simX + simDs*cos(simPsiMid).
+            set simY to simY + simDs*sin(simPsiMid).
+            set simPath to simPath + simDs.
+            set simPsi to simPsi + simTurnRate*simDt.
+            if simKind = "T" and simTurnSign*(simPsi - simEnd) > 0 set simPsi to simEnd.
+            local simRad is body:radius + simAlt.
+            local simGrav is body:mu/simRad^2.
+            set simSpeedLoss to simDrag + simGrav*sin(simGam).
+            set simVel to simVel - simSpeedLoss*simDt.
+            set simGam to simGam + 57.2958*(simLift*cos(simBank) - (simGrav - (simVel + reEqRot)^2/simRad)*cos(simGam))/max(1, simVel)*simDt.
+            set simAlt to simAlt + simVel*sin(simGam)*simDt.
+            set simSteps to simSteps + 1.
+            if reSimXVT > 1e11 and simVel <= reVTerm and simPrevVel > reVTerm set reSimXVT to simPrevX + (simPrevVel - reVTerm)/max(1e-6, simPrevVel - simVel)*(simX - simPrevX).
+        }
+        if simKind = "G" and simDone and simSteps > 0 and simVel < simEnd and simPrevVel > simVel {   // back to the step where V = end
+            local simBack is (simEnd - simVel)/(simPrevVel - simVel).
+            set simX to simX - simBack*(simX - simPrevX).
+            set simY to simY - simBack*(simY - simPrevY).
+            set simAlt to simAlt - simBack*(simAlt - simPrevAlt).
+            set simPath to simPath - simBack*(simPath - simPrevPath).
+            set simVel to simEnd.
+        }
+        simOut:add(list(simX, simY, simPsi, simVel, simAlt, simGam, simPath, simDone, simBank, simVel^2*cos(simGam)/max(0.1, simSpeedLoss))).
+    }
+    set reSimN to reSimN + simSteps.
+    return simOut.
 }
 
-function reHoldX {        // HOLD energy check: straight at AoA hA to the turn start, the turn, glide to reVTerm; returns the states at turn start, roll-out and end
-    parameter hA, hX, hY, hChi, hV, hH, hG, hD.
-    return reFSim(hX, hY, hChi, hV, hH, hG, 0, list(list("S", hA, 0, hD), list("T", reAoATurn, reSimPhi, 0), list("G", 0.5*(reAoAMinP + reAoAMaxP), 0, reVTerm))).
+function reXEnd {          // end x of a G phase, extrapolated to V = reVTerm along ds/dlnV if the sim stopped above/below it
+    parameter endState.
+    return endState[0] + endState[9]*ln(max(1, endState[3])/reVTerm).
+}
+
+function reXEndPlan {      // handover x of a plan: inside the turn if the turn ends below reVTerm, else the end of the glide
+    parameter planOut, turnIndex.
+    if reSimXVT < 1e11 and planOut[turnIndex][3] < reVTerm return reSimXVT.
+    return reXEnd(planOut[planOut:length - 1]).
 }
 
 
@@ -2109,6 +2178,8 @@ set slThrMargin to 0.05.     // [-]    upper replan band
 set slFlipThr   to 0.6.     // [-]    throttle during the flip (fixed, only with slFlipThrAuto false; start value otherwise)
 set slFlipThrAuto to true.   // [-]    flip throttle from the plan below instead of the fixed slFlipThr
 set slFlipThrMin to 0.45.    // [-]    authority floor (pitch accel needs thrust)
+set slFlipTWRMax to 2.0.    // [-]    flip thrust-to-weight cap (x g): floor, authority and comfort braking stay below it; only braking needed to stop in time goes above
+set slFlipBurnMarg to 0.1.  // [-]    no over-braking: the flip leaves at least the sink speed the burn can stop at ThrottleMin + this
 set slFlipThrRef to 0.6.     // [-]    throttle slFlipAlpha was tuned at
 set slFlipAeroA  to 0.3.     // [-]    share of slFlipAlpha that comes from the flaps, not the gimbal
 set slFlipTCorr  to 8.       // [s]    wanted burn time after the flip (to correct the position) ...
@@ -2120,6 +2191,7 @@ set slFlipPlanDt to 0.25.    // [s]    replan period
 set slFlipDts    to 0.3.     // [s]    plan step
 set slFlipU      to 0.6.
 set slFlipXM     to 0.
+set slFlipCap    to 1.
 set slFlipNext   to 0.
 set slFlipEngF   to 0.
 set slFlipHDir   to v(1,0,0).
@@ -2244,10 +2316,10 @@ function slSolveTgo {
     return 24*dz/(6*S + sqrt(D)).
 }
 
-function slFlipPlan {     // flip throttle (v11): predict the rest of the flip, put thrust where it brakes most per metre of push
+function slFlipPlan {     // flip throttle (v13): predict the rest of the flip, put thrust where it brakes most per metre of push; TWR cap unless the braking is needed
     // 2D in the flip plane: fpPosX along slFlipHDir (+ = past the tower), fpPosZ = height above the catch point
     // step k at throttle u: dvx = a*u*sin(phi)*dt, dvz = a*u*cos(phi)*dt -> thrust late in the flip (phi small) brakes, early it pushes
-    parameter pAngErr, pRate, pPhi0, pPhiF, pPosX, pPosZ, pVelX, pVelZ, pAccMax, pDrag0, pThrLo.
+    parameter pAngErr, pRate, pPhi0, pPhiF, pPosX, pPosZ, pVelX, pVelZ, pAccMax, pDrag0, pThrLo, pThrCap.
     local fpGrav  is body:mu/body:position:sqrmagnitude.
     local fpStep is slFlipDts.
     local fpAng0  is max(pAngErr, 0.001).
@@ -2285,36 +2357,53 @@ function slFlipPlan {     // flip throttle (v11): predict the rest of the flip, 
     if fpSteps = 0 return pThrLo.
     local fpTimeFlip is fpTime.
     local fpDrift is fpPosX + fpVelX*slFlipTH.                                            // [m]  drift past the tower after the flip
-    local fpSinkS  is -(fpVelZ + CatchVS).
-    local fpSlowGap is fpSinkS - 2*fpPosZ/slFlipTCorr.                                        // > 0: burn time after the flip < slFlipTCorr
-    local fpSlowGapMin is fpSinkS - 2*fpPosZ/slFlipTCMin.
+    local fpSinkS  is -(fpVelZ + CatchVS).                                                 // [m/s] sink speed at the end of the flip
+    local fpZEnd   is max(1, fpPosZ).
+    // sink-speed window at the end of the flip:
+    //   fpSinkLo   = sqrt(2·(a·(ThrottleMin + marg) - g)·z): slower than this the burn can't use its throttle range (over-braked, floats)
+    //   fpSinkStop = sqrt(2·(a·(1 - slThrMargin) - g)·z):     faster than this it can't stop
+    local fpSinkLo   is sqrt(2*max(0, pAccMax*min(1, ThrottleMin + slFlipBurnMarg) - fpGrav)*fpZEnd).
+    local fpSinkStop is sqrt(2*max(0.1, pAccMax*(1 - slThrMargin) - fpGrav)*fpZEnd).
+    local fpSlowGap is fpSinkS - max(fpSinkLo, 2*fpZEnd/slFlipTCorr).                     // > 0: burn time after the flip < slFlipTCorr (comfort)
     local fpThrList is list().
     for fpIdx in range(fpSteps) { fpThrList:add(pThrLo). }
-    // 1) slow down: raise the latest (most upright) steps first, until the burn time is enough or the push reaches slFlipXLong
+    // 1a) comfort: raise the latest (most upright) steps, but only up to the TWR cap, until the burn time is enough or the push reaches slFlipXLong
     local fpStepIdx is fpSteps - 1.
     until fpStepIdx < 0 or fpSlowGap <= 0 {
         local fpTimeRest   is fpTimeFlip - fpListTime[fpStepIdx] - 0.5*fpStep.
         local fpGainDrift  is pAccMax*fpStep*fpListSin[fpStepIdx]*(fpTimeRest + slFlipTH).
-        local fpGainSlow is pAccMax*fpStep*fpListCos[fpStepIdx]*(1 + 2*fpTimeRest/slFlipTCorr).
-        local fpGainSlowMin is pAccMax*fpStep*fpListCos[fpStepIdx]*(1 + 2*fpTimeRest/slFlipTCMin).
-        local fpDuSlow is min(1 - pThrLo, fpSlowGap/max(0.000001, fpGainSlow)).
-        local fpDuDrift is 9.
-        if fpGainDrift > 0.000001 set fpDuDrift to max(0, (slFlipXLong - fpDrift)/fpGainDrift).
-        if fpSlowGapMin > 0 set fpDuDrift to max(fpDuDrift, fpSlowGapMin/max(0.000001, fpGainSlowMin)).               // slFlipTCMin beats the overshoot limit
-        local fpDu is min(fpDuSlow, fpDuDrift).
+        local fpGainSlow   is pAccMax*fpStep*fpListCos[fpStepIdx]*(1 + 2*fpTimeRest/slFlipTCorr).
+        local fpDu is min(max(0, pThrCap - fpThrList[fpStepIdx]), fpSlowGap/max(0.000001, fpGainSlow)).
+        if fpGainDrift > 0.000001 set fpDu to min(fpDu, max(0, (slFlipXLong - fpDrift)/fpGainDrift)).
         set fpThrList[fpStepIdx] to fpThrList[fpStepIdx] + fpDu.
         set fpSlowGap to fpSlowGap - fpDu*fpGainSlow.
-        set fpSlowGapMin to fpSlowGapMin - fpDu*fpGainSlowMin.
         set fpDrift to fpDrift + fpDu*fpGainDrift.
-        if fpDu < fpDuSlow - 0.000001 break.
+        if fpDu < 0.000001 and fpThrList[fpStepIdx] < pThrCap - 0.000001 break.               // push limit reached
         set fpStepIdx to fpStepIdx - 1.
     }
-    // 2) reach: still short of the tower -> raise the earliest (most tilted) steps
+    // 1b) necessary: burn time >= slFlipTCMin and stoppable -> above the cap up to full throttle, latest steps first (push limit does not apply)
+    local fpHardGap is fpSinkS - max(fpSinkLo, min(2*fpZEnd/slFlipTCMin, fpSinkStop)).
+    for fpIdx in range(fpSteps) {
+        local fpTimeRest is fpTimeFlip - fpListTime[fpIdx] - 0.5*fpStep.
+        set fpHardGap to fpHardGap - (fpThrList[fpIdx] - pThrLo)*pAccMax*fpStep*fpListCos[fpIdx]*(1 + 2*fpTimeRest/slFlipTCMin).
+    }
+    set fpStepIdx to fpSteps - 1.
+    until fpStepIdx < 0 or fpHardGap <= 0 {
+        local fpTimeRest   is fpTimeFlip - fpListTime[fpStepIdx] - 0.5*fpStep.
+        local fpGainDrift  is pAccMax*fpStep*fpListSin[fpStepIdx]*(fpTimeRest + slFlipTH).
+        local fpGainHard   is pAccMax*fpStep*fpListCos[fpStepIdx]*(1 + 2*fpTimeRest/slFlipTCMin).
+        local fpDu is min(1 - fpThrList[fpStepIdx], fpHardGap/max(0.000001, fpGainHard)).
+        set fpThrList[fpStepIdx] to fpThrList[fpStepIdx] + fpDu.
+        set fpHardGap to fpHardGap - fpDu*fpGainHard.
+        set fpDrift to fpDrift + fpDu*fpGainDrift.
+        set fpStepIdx to fpStepIdx - 1.
+    }
+    // 2) reach: still short of the tower -> raise the earliest (most tilted) steps, up to the TWR cap
     set fpStepIdx to 0.
     until fpStepIdx >= fpSteps or fpDrift >= 0 {
         local fpTimeRest  is fpTimeFlip - fpListTime[fpStepIdx] - 0.5*fpStep.
         local fpGainDrift is pAccMax*fpStep*fpListSin[fpStepIdx]*(fpTimeRest + slFlipTH).
-        local fpDu is min(1 - fpThrList[fpStepIdx], -fpDrift/max(0.000001, fpGainDrift)).
+        local fpDu is min(max(0, pThrCap - fpThrList[fpStepIdx]), -fpDrift/max(0.000001, fpGainDrift)).
         set fpThrList[fpStepIdx] to fpThrList[fpStepIdx] + fpDu.
         set fpDrift to fpDrift + fpDu*fpGainDrift.
         set fpStepIdx to fpStepIdx + 1.
@@ -2322,7 +2411,6 @@ function slFlipPlan {     // flip throttle (v11): predict the rest of the flip, 
     set slFlipXM  to fpDrift.
     return fpThrList[0].
 }
-
 
 function EngineTest {
     set LaunchClamp to false.
@@ -8779,8 +8867,9 @@ if addons:tr:available and not startup {
             Launch().
         }
     }
-    if InsertionPlanned or (ship:status = "FLYING" or ship:status = "SUB_ORBITAL") and periapsis < body:atm:height and eta:apoapsis < eta:periapsis and not deorbited 
+    if InsertionPlanned and periapsis < apoapsis*0.9 or (ship:status = "FLYING" or ship:status = "SUB_ORBITAL") and periapsis < body:atm:height and eta:apoapsis < eta:periapsis and not deorbited
             InsertionBurn().
+    else if InsertionPlanned and periapsis > body:atm:height set InsertionPlanned to false.
     if ship:status = "FLYING" and eta:periapsis < eta:apoapsis and alt:radar > 1000 or ship:status = "SUB_ORBITAL" and eta:periapsis < eta:apoapsis and alt:radar > 1000 {
         if ship:body:atm:exists {
             ReEntryAndLand().
@@ -13477,11 +13566,11 @@ function ReEntryAndLand {
                         else set bank to 1.
                         //set TowerHeadDraw to vecDraw(HeaderTank:position,TowerHeadingVector,red,"Tower",2,true,0.2).
                         if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector) < 23 set TowerHeading to "North".
-                        if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector + vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "North-East".
-                        if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector - vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "North-West".
-                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector) > 23 set TowerHeading to "South".
-                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector + vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) > 23 set TowerHeading to "South-East".
-                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector - vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) > 23 set TowerHeading to "South-West".
+                        else if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector + vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "North-East".
+                        else if vAng(TowerHeadingVector, Vessel(TargetedOLM):north:vector - vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "North-West".
+                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector) < 23 set TowerHeading to "South".
+                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector + vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "South-East".
+                        else if vAng(TowerHeadingVector, -Vessel(TargetedOLM):north:vector - vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "South-West".
                         else if vAng(TowerHeadingVector, vCrs(Vessel(TargetedOLM):up:vector, Vessel(TargetedOLM):north:vector)) < 23 set TowerHeading to "East".
                         else set TowerHeading to "West".
                         set dbactive to true.
@@ -13776,18 +13865,16 @@ function ReEntrySteering {
         set steeringOffsetFinal to vang(result:forevector, facing:forevector).
 
         clearscreen.
-        print "Mode: " + reMode + "   side " + reSigP + "   trig " + reTrig.
-        print "IPU left: " + OPCODESLEFT  + "/" + config:ipu + "   sim steps/plan: " + reSimNP.
-        print "AoA des/now: " + round(DesiredAoA,1) + " / " + round(currentAoA,1) + "   Bank: " + round(yawctrl,1) + "  (eff " + round(reDbgPhiM) + ", kPhi " + round(reKPhi,2) + ")   eps " + round(reEps,3).
-        local tsTxt is " ahead".
-        if reTBeh set tsTxt to " (passed)".
-        print "Turn plan: " + round(max(0, reCS),1) + " deg, start " + round(reDT/1000,1) + " km" + tsTxt + "   turn-now ends " + round(reSigP*reYEnd/1000,1) + " km short of the line".
-        print "Pred. turn start / roll-out: " + round(reHT/1000,1) + " km, " + round(reVT) + " m/s / " + round(reH1/1000,1) + " km, " + round(reV1) + " m/s".
-        print "Range: pred end " + round(reRangeErr/1000,1) + " km past P2   AoA min/max -> " + round((reXLo - reXH)/1000,1) + " / " + round((reXHi - reXH)/1000,1) + " km".
-        print "Turn bank plan/now/max: " + round(reSimPhi) + " / " + round(rePhFB) + " / " + round(reEqPhi) + "   cap limit: " + reCapBad.
-        print "Heading goal lowered: " + round(reRelax,1) + " deg (start " + round(max(0, reRelax0),1) + ", min " + round(reRelaxF,1) + ")   P1 " + round(reD1E/1000,1) + " km, P2 " + round(-reXH/1000,1) + " km before the target".
-        print "TURN start x/need/V: " + round(-rePred[0]/1000,1) + " km / " + round(rePred[1],1) + " deg / " + round(rePred[2]) + " m/s".
-        print "Roll-out   x/lat/V:  " + round(-reAct[0]/1000,1) + " km / " + round(reAct[1]/1000,2) + " km / " + round(reAct[2]) + " m/s".
+        print "Mode: " + reMode + "   side " + reSigP + "   trig " + reTrig + "   plan #" + reNPlan.
+        print "IPU left: " + OPCODESLEFT  + "/" + config:ipu + "   sim steps/plan: " + reSimNP + "   loop " + round(reDtG,2) + " s".
+        print "AoA des/now: " + round(DesiredAoA,1) + " / " + round(currentAoA,1) + "   Bank: " + round(yawctrl,1) + "  (eff " + round(reDbgPhiM) + ", kPhi " + round(reKPhi,2) + ")".
+        print "Aim heading " + round(rePsiH,1) + " deg, turn start " + round(reY1/1000,1) + " km from the line" + "   turn capacity " + round(reKT,2) + " rad/lnV".
+        print "Pred. turn start V/heading: " + round(reVS) + " m/s / " + round(rePsiS,1) + " deg   roll-out: " + round(-reXR/1000,1) + " km, " + round(reVR) + " m/s, lat " + round(reYEnd/1000,2) + " km".
+        print "Range: pred handover " + round(reRangeErr/1000,1) + " km past P2   (" + round(reSlA/1000,1) + " km/deg)   converged " + reNConvN.
+        print "Turn bank plan/now/max: " + round(reSimPhi) + " / " + round(rePhFB) + " / " + round(reEqPhi) + "   capacity short: " + reCapShort + "   turn-now max " + round(reDPsiMax,1) + " deg".
+        print "Final line rotation: " + round(reRelax,1) + " deg of " + round(max(0, reRot),1) + " (start " + round((1 - reKHdg)*max(0, reRot),1) + ")   P1 " + round((-reXH + reD1Gap)/1000,1) + " km, P2 " + round(-reXH/1000,1) + " km before the target".
+        print "TURN start x/turn/V: " + round(-reTurnLog[0]/1000,1) + " km / " + round(reTurnLog[1],1) + " deg / " + round(reTurnLog[2]) + " m/s".
+        print "Roll-out   x/lat/V:  " + round(-reRollLog[0]/1000,1) + " km / " + round(reRollLog[1]/1000,2) + " km / " + round(reRollLog[2]) + " m/s".
         print "SteeringOffset: " + round(steeringOffsetFinal,1) + "   Bellyflop: " + Bellyflop.
         print " ".
         if DynamicBanking and DBactive print "Tower Rotation: " + TowerHeading.
@@ -14294,12 +14381,12 @@ function ReGuidUpdate {
     if aNo > 3*reLMin set reEps to reEps + (max(-0.3, min(0.5, -vdot(reAeroV, foreV)*sA^2/aNo)) - reEps)*min(1, dt/(2*reTauAero + dt)).
     local pT0 is body:atm:altitudepressure(altitude)/max(1, body:atm:altitudetemperature(altitude)).
     set reEqRho to max(1e-12, pT0).
-    set reEqCN  to max(1e-12, aNo/(sA^2*reEqRho*vMag^2)).                 // normal force per sin²α per (p/T)·V²
+    set reEqCN  to max(1e-12, aNo/(sA^2*reEqRho*vMag^2)).                 // normal force per sin²α per (p/T)·V² (log only)
     set reMach  to vMag/sqrt(reGasK*max(1, body:atm:altitudetemperature(altitude))).
     set reEqNn  to max(1e-12, aNo/(reFTab(reMach)*reEqRho*vMag^2)).       // normal force per reFTab(M)·(p/T)·V²
-    if reRA < -5 set reRA to reRTab(reMach).
+    if reRA < -5 set reRA to reRTab(reMach, aNow).
     if aNo > reRAMinN set reRA to reRA + (max(-0.5, min(0.8, -vdot(reAeroV, foreV)/aNo)) - reRA)*min(1, dt/(2*reTauAero + dt)).
-    set reRAOff to reRA - reRTab(reMach).                         // measured axial/normal ratio vs the table
+    set reRAOff to reRA - reRTab(reMach, aNow).                           // measured axial/normal ratio vs the table (at this Mach and AoA)
     set reEqRot to vdot(velocity:orbit - velocity:surface, vh:normalized).
 
     // --- effective bank per yaw command (kPhi) ---
@@ -14315,292 +14402,215 @@ function ReGuidUpdate {
     set reEqPhi  to min(rePhiMaxH, reYawMaxB*reKPhi).                     // [deg] max effective bank
     set reSimPhi to arcsin(reKTrig*sin(reEqPhi)).                         // [deg] bank the turn is planned with
 
-    // --- turn side: the side of the final line the ship is on (locked while the heading goal is lowered) ---
+    // --- plan frame quantities ---
     local gNow is 90 - vang(upV, vel).                                    // [deg] flight path angle
-    if useHAC and not reTurnOn and not reFinal and reRelax = 0 {
-        if yT > reSideDb set reSigP to 1.
-        else if yT < -reSideDb set reSigP to -1.
-    }
-    set reRelaxRoom to arctan2(reSigP*yT, -xT) - max(reBetaMin, arcsin(min(1, 2*reSideDb/max(1, dTgt)))).   // [deg] how much further the line may rotate toward the ship
     local uR is (e1*(-vy) + e2*vx):normalized.                            // lateral direction of a +psi turn
     local phiF is phiMeas.                                                // [deg] effective bank, + = turning toward +psi
     if vdot(sideD, uR) < 0 set phiF to -phiMeas.
-    local aMid is 0.5*(reAoAMinP + reAoAMaxP).
     local phiAbs is min(85, abs(reYawCmd)*reKPhi).
     local aCap  is 90 - (90 - reAoARetMax)*sin(min(phiAbs, rePhiMaxH))/sin(rePhiMaxH).
     local aMaxA is min(reAoAMaxP, aCap).
-    local xH is -max(reD2, reBfRatio*reHEnd) + reLngPerDeg*reRelax - reD2Rest*abs(reRelax).   // [m] P2 on the final line: far enough for the bellyflop from the predicted handover altitude, further out per degree left to it
-    if not reTurnMax or not (reTurnOn or reFinal) set reXH to xH.        // (TURN/FINAL with reTurnMax set their own distance-based P2)
-    set reD1E to reD1.
-    if reD1Gap >= 0 set reD1E to -xH + reD1Gap.                          // [m] P1 just before P2
+    local aTurnTop is min(aMaxA, reAoARetMax).
+    local viH  is vxcl(upV, velocity:orbit):mag.
+    local gNet is gMag - viH^2/(body:radius + altitude).
+    local phiEq is 90.
+    if reLift > 0.1 set phiEq to arccos(max(-1, min(1, reKEq*gNet/reLift))).
+    set phiEq to max(rePhiEqMin, phiEq).
+    set reSimSinH to sin(min(rePhiMaxP, phiEq)).                          // the HOLD law's bank limit, also in the sim
+    set reDragNow to max(0.1, -vdot(reAeroV, vel:normalized) + gMag*sin(gNow)).   // [m/s²] measured speed loss
+    local xH is -max(reD2, reBfRatio*reHEnd) + reLngPerDeg*reRelax.       // [m] P2 on the final line: far enough for the bellyflop from the predicted handover altitude
+    set reXH to xH.
+    local sideSign is reSigP.
+    local yN is sideSign*yT.                                              // [m]   normalized frame: the ship's side of the final line is +y,
+    local psiN is sideSign*psiNow.                                        // [deg] the turn goes toward +psi
+    local phiN is sideSign*phiF.
 
-    // --- heading goal at the start: fly reKHdg of the tower rotation, rotate the final line toward the ship by the rest ---
-    if useHAC and reRelax0 < 0 {
-        local rot0 is abs(arctan2(yT, -xT)).
-        set reRelax0 to (1 - reKHdg)*rot0.
-        if reMaxTurn set reRelaxF to -min(reHdgOverMax, reHdgOverK*rot0).    // [deg] lowest heading goal: past the tower line
-        if reKRelaxOn and reRelax0 > 0 {
-            set reSigR to reSigP.
-            set reRelax to reRelax0.
-            set reRelaxLog to reRelax.
-            set reSpLast to 0.
-            if reAoACmd = 0 set reAoACmd to aNow.
-            reLogEv("ReGuid plan: tower rotation " + round(rot0,1) + " deg, flown " + round(rot0 - reRelax0,1) + " deg, rest to the bellyflop; P1 " + round(reD1E/1000,1) + " km, P2 " + round(-xH/1000,1) + " km before the target, overshoot up to " + round(-reRelaxF,1) + " deg").
-            return.                                                       // frame rotates on the next call
-        }
+    // --- start: side, tower rotation, final line rotated toward the ship by the share left to the bellyflop ---
+    if useHAC and reRot < 0 {
+        set reSigP to 1.
+        if yT < 0 set reSigP to -1.
+        set reSigR to reSigP.
+        set reRot to abs(arctan2(yT, -xT)).
+        set reRelax to (1 - reKHdg)*reRot.
+        set reAH to max(reAoAMinP, min(aMaxA, aNow)).
+        set reAT to reAH.  set reAF to reAH.
+        if reAoACmd = 0 set reAoACmd to aNow.
+        set reSpLast to 0.
+        set reRelaxLogV to reRelax.
+        reLogEv("ReGuid plan: tower rotation " + round(reRot,1) + " deg, flown " + round(reRot - reRelax,1) + " deg, rest to the bellyflop; P1 " + round((-xH + reD1Gap)/1000,1) + " km, P2 " + round(-xH/1000,1) + " km before the target" + ", RSS tables " + RSS).
+        return.                                                           // the frame rotates on the next call
     }
 
-    // --- plan (HOLD every reSpPeriod, TURN / FINAL every reSpPeriodT) ---
+    // --- plan (HOLD every reSpPeriod, TURN and late FINAL every reSpPeriodT) ---
     local perUse is reSpPeriod.
-    if reTurnOn or reFinal or not useHAC set perUse to reSpPeriodT.
-    if now > reSpLast + perUse {
+    if reTurnOn or (reFinal and vMag < reKPerV*reVTerm) or not useHAC set perUse to reSpPeriodT.
+    local closeRate is max(1, -vMag*sin(min(0, psiN))).                   // [m/s] speed toward the final line
+    local turnSoon is useHAC and not reTurnOn and not reFinal and reNPlan >= 3 and yN - reY1 < closeRate*reTrigLead.   // turn start close: no new HOLD plan (it would delay the trigger check)
+    if now > reSpLast + perUse and not turnSoon {
         set reSpLast to now.
-        set reTrigLast to now.
         set reSimN to 0.
         set reNPlan to reNPlan + 1.
+        local planDist is max(0, xH - xT).                                // [m] distance left to P2
+        if useHAC and rePsiH < -900 {                                     // first plan in the rotated frame
+            set rePsiH to -arctan2(yN, -xT).
+            set reY1 to reY1Init*yN.
+            if -rePsiH < reFinHdg {
+                set reFinal to true.
+                set reAF to reAoACmd.
+                set reTrig to "none".
+                reLogEv("ReGuid FINAL without TURN (none): V " + round(vMag) + " m/s, " + round(-xT/1000,1) + " km before the target, heading " + round(psiNow,1) + " deg vs final line").
+            }
+        }
         if useHAC and not reTurnOn and not reFinal {
-            local hEl is reSpPeriod.                                          // [s] time since the last HOLD plan (the plans get far apart under physics warp)
-            if reHPlanPrev > 0 set hEl to now - reHPlanPrev.
-            // HOLD 1) state at the predicted turn start
-            local sg is reSigP.
-            if reAH < 0 set reAH to aNow.
-            local v0 is vMag.  local h0 is altitude.  local g0 is gNow.
-            if reKD*reDPrev > 1 {
-                local oS is reFSim(0, 0, 0, vMag, altitude, gNow, 0, list(list("S", reAH, 0, reKD*reDPrev)))[0].
-                set v0 to oS[3].  set h0 to oS[4].  set g0 to oS[5].
+            // HOLD 1) the plan: straight on rePsiH until reY1 from the line, turn at reSimPhi onto the line, glide to reVTerm
+            local holdAoA is reAH.
+            local holdTurnAoA is max(reAoATurnMin, min(aTurnTop, holdAoA)).
+            local holdPlan is reFSim(xT, yN, psiN, vMag, altitude, gNow, 0, list(list("S", holdAoA, rePsiH, reY1), list("T", holdTurnAoA, reSimPhi, 0), list("G", holdAoA, 0, reVTerm))).
+            local holdS is holdPlan[0].
+            local holdT is holdPlan[1].
+            local holdX is reXEndPlan(holdPlan, 1).
+            if holdPlan[2][7] set reHEnd to max(0, holdPlan[2][4]).          // [m] predicted handover altitude (sets P2)
+            local holdRangeErr is holdX - xH.
+            set reYEnd to holdT[1].  set reVS to holdS[3].  set rePsiS to holdS[2].  set reXR to holdT[0].  set reVR to holdT[3].
+            set reRangeErr to holdRangeErr.
+            // HOLD 2) AoA: the handover at P2 (secant slope, refreshed every reNSlope plans)
+            if reSlA > -0.5 or mod(reNPlan, reNSlope) = 0 {
+                local slopeAoA is holdAoA + 3.
+                if slopeAoA > aMaxA set slopeAoA to holdAoA - 3.
+                local slopePlan is reFSim(xT, yN, psiN, vMag, altitude, gNow, 0, list(list("S", slopeAoA, rePsiH, reY1), list("T", max(reAoATurnMin, min(aTurnTop, slopeAoA)), reSimPhi, 0), list("G", slopeAoA, 0, reVTerm))).
+                local slopeX is reXEndPlan(slopePlan, 1).
+                if abs(slopeX - holdX) > 1 and abs(slopeAoA - holdAoA) > 0.1 set reSlA to min(-1, (slopeX - holdX)/(slopeAoA - holdAoA)).
+                else if reSlA > -0.5 set reSlA to -1000.
             }
-            // HOLD 2) aim: turn angle c whose start T(c) (turn ends at P1) lies on the bearing c
-            set reCapBad to false.
-            local cA is 0.  local tx is 0.  local ty is 0.
-            local fastA is false.
-            if reAimFast and reCS > 0.5 and mod(reNPlan, reAimFull) <> 0 {
-                // secant around the last turn angle: 2 sims (the slope is kept from the last plan)
-                local cS0 is reCS.
-                local rS0 is reAimG(cS0, v0, h0, g0, xT, yT, sg).
-                local cS1 is max(cS0 - 4, min(cS0 + 4, cS0 - rS0[0]/reAimSl)).
-                if abs(cS1 - cS0) < 0.5 { if rS0[0] > 0 set cS1 to cS0 + 0.5. else set cS1 to cS0 - 0.5. }
-                set cS1 to max(0, min(reCMax, cS1)).
-                if rS0[3] and abs(cS1 - cS0) > 0.1 and abs(rS0[0]) < 60 {
-                    local rS1 is reAimG(cS1, v0, h0, g0, xT, yT, sg).
-                    if rS1[3] and (rS1[0] - rS0[0])/(cS1 - cS0) < -0.05 {
-                        local slA is (rS1[0] - rS0[0])/(cS1 - cS0).
-                        local cN is cS0 - rS0[0]/slA.
-                        if cN > 0.05 and cN < reCMax and abs(cN - cS0) <= 8 and abs(cN - cS1) <= 4 {
-                            local frA is (cN - cS0)/(cS1 - cS0).
-                            set cA to cN.
-                            set tx to rS0[1] + frA*(rS1[1] - rS0[1]).
-                            set ty to rS0[2] + frA*(rS1[2] - rS0[2]).
-                            set reAimSl to slA.
-                            set fastA to true.
-                        }
-                    }
+            set reAH to max(reAoAMinP, min(aMaxA, holdAoA + max(-reAStep, min(reAStep, -holdRangeErr/reSlA)))).
+            // HOLD 3) turn capacity k = heading change per ln(V) of the planned turn
+            if holdS[7] and holdT[7] and abs(holdS[2]) > 5 and holdT[3] < 0.99*holdS[3] set reKT to 0.5*reKT + 0.5*max(0.08, min(1.2, abs(holdS[2])/57.2958/ln(holdS[3]/holdT[3]))).
+            // HOLD 4) turn start reY1 (lateral at the roll-out = 0, slope 1) and aim heading rePsiH (roll-out at P1)
+            if not holdS[7] set rePsiH to max(-89, min(-1, rePsiH - rePsiStep)).   // never reaches the turn start: more toward the line
+            else {
+                if holdT[7] set reY1 to max(0, reY1 - holdT[1]).
+                else if yN > reY1 set reY1 to reY1 + max(1000, 0.25*(yN - reY1)).   // the turn does not complete: start it earlier
+                local holdLegTime is holdS[6]/max(1, 0.5*(vMag + holdS[3])).
+                local holdLag is max(0, holdLegTime - reHoldTh*(1 - constant:e^(-holdLegTime/reHoldTh)))/max(0.001, holdLegTime).   // share of a heading step the HOLD law flies on this leg
+                local holdTurnAngle is max(3, -0.5*(psiN + holdS[2])).
+                local holdAimSlope is max(100, (yN - reY1)/sin(holdTurnAngle)^2/57.2958*holdLag).      // [m/deg] roll-out x per degree of aim heading
+                if holdLag > reLagMin set rePsiH to max(-89, min(-1, rePsiH + max(-rePsiStep, min(rePsiStep, (xH - reD1Gap - holdT[0])/holdAimSlope)))).
+                set rePsiH to max(psiN - rePsiWin, min(psiN + rePsiWin, rePsiH)).   // anti-windup
+            }
+            // HOLD 5) final line rotation reRelax (the bellyflop aligns it): only when the turn can't be flown or the AoA runs out of range authority
+            set reCapShort to false.
+            local relaxStep is 0.
+            if mod(reNPlan, reCapEvery) = 2 {                             // a) turn now at the planned bank: how far can the heading still go?
+                local capTurn is reFSim(xT, yN, psiN, vMag, altitude, gNow, phiN, list(list("T", holdTurnAoA, reSimPhi, 90)))[0].
+                set reDPsiMax to capTurn[2] - psiN.
+                local capNeed is max(-psiN, -rePsiH).
+                if capNeed > reKTCap*reDPsiMax {
+                    local capStep is capNeed - reKTCap*reDPsiMax.
+                    if reNPlan >= 3 set capStep to min(reRelaxRate*reSpPeriod*reCapEvery, capStep).
+                    set relaxStep to max(0, min(capStep, reRot + reHdgOverMax - reRelax)).
+                    set reCapShort to relaxStep > 0.
                 }
             }
-            if not fastA {
-                local lo is 0.
-                local hi is min(reCMax, max(5, -sg*arctan2(-yT, -xT - reD1E) + 10)).
-                if reCS >= 0 { set lo to max(0, reCS - 2). set hi to min(reCMax, reCS + 2). }
-                local rLo is reAimG(lo, v0, h0, g0, xT, yT, sg).
-                local rHi is reAimG(hi, v0, h0, g0, xT, yT, sg).
-                if rHi[3] and hi - lo > 0.1 and (rHi[0] - rLo[0])/(hi - lo) < -0.05 set reAimSl to (rHi[0] - rLo[0])/(hi - lo).
-                local k is 0.
-                until k >= 6 {
-                    if not rHi[3] { set hi to max(lo, 0.5*(lo + hi)). set rHi to reAimG(hi, v0, h0, g0, xT, yT, sg). }
-                    else if rLo[0] < 0 and lo > 0 { set lo to max(0, lo - 2*(k + 2)). set rLo to reAimG(lo, v0, h0, g0, xT, yT, sg). }
-                    else if rHi[0] > 0 and hi < reCMax { set hi to min(reCMax, hi + 2*(k + 2)). set rHi to reAimG(hi, v0, h0, g0, xT, yT, sg). }
-                    else { break. }
-                    set k to k + 1.
-                }
-                set cA to lo.  set tx to rLo[1].  set ty to rLo[2].        // rLo[0] <= 0: already on a good heading, no (more) turn needed
-                if rLo[0] > 0 and rHi[0] >= 0 { set cA to hi. set tx to rHi[1]. set ty to rHi[2]. set reCapBad to true. }   // no turn ends at P1 from here
-                else if rLo[0] > 0 {
-                    local i is 0.
-                    until i >= reAimIt {
-                        local cm is max(lo + 0.1, min(hi - 0.1, lo + (hi - lo)*rLo[0]/(rLo[0] - rHi[0]))).
-                        local rM is reAimG(cm, v0, h0, g0, xT, yT, sg).
-                        if rM[0] > 0 { set lo to cm. set rLo to rM. }
-                        else { set hi to cm. set rHi to rM. }
-                        set i to i + 1.
-                    }
-                    local frc is rLo[0]/(rLo[0] - rHi[0]).
-                    set cA to lo + (hi - lo)*frc.
-                    set tx to rLo[1] + frc*(rHi[1] - rLo[1]).
-                    set ty to rLo[2] + frc*(rHi[2] - rLo[2]).
-                }
+            if reNPlan >= 4 and holdT[7] and abs(holdT[1]) < max(reYTol, 0.05*yN) {   // b) energy band: AoA near its limits -> smaller / bigger turn
+                local bandLo is reAoAMinP + reABandLo.
+                local bandHi is reAoAMaxP - reABandHi.
+                local bandErr is 0.
+                if reAH > bandHi set bandErr to reAH - bandHi.
+                else if reAH < bandLo set bandErr to reAH - bandLo.
+                local bandStep is max(-reRelaxRateE*reSpPeriod, min(reRelaxRateE*reSpPeriod, -reKRelaxE*bandErr*reSpPeriod)).
+                set relaxStep to max(-reHdgOverMax - reRelax, min(reRot + reHdgOverMax - reRelax, relaxStep + bandStep)).
             }
-            set reCS to cA.  set reTX to tx.  set reTY to ty.
-            set reDT to sqrt((tx - xT)^2 + (ty - yT)^2).
-            set reTBeh to (tx - xT)*(-xT) + (ty - yT)*(-yT) < 0.             // turn start already passed
-            if reTBeh and cA > 1 set reCapBad to true.
-            if reTBeh {
-                set reDPrev to 0.
-                if reKeepAway set reChi to -sg*max(cA, -sg*psiNow).     // keep steering away (never back toward the line)
-                else set reChi to psiNow.
+            local holdConv is holdT[7] and abs(holdT[1]) < max(reYTol, 0.02*yN) and abs(holdRangeErr) < max(reXTolC, 0.02*planDist).
+            if holdConv set reNConvN to reNConvN + 1.
+            else set reNConvN to 0.
+            local aimSat is rePsiH <= max(-89, psiN - rePsiWin) + 0.5.
+            if reNConvN >= reNConv and aimSat and holdT[3] < reKCap*reVTerm and holdT[0] > xH - 0.5*reD1Gap {   // c) converged, aim saturated, roll-out after P2 below reVTerm
+                local convStep is min(reRelaxRate*reSpPeriod, reKT*ln(reVTerm/max(1, holdT[3]))*57.2958/reKTCap).
+                set relaxStep to max(-reHdgOverMax - reRelax, min(reRot + reHdgOverMax - reRelax, relaxStep + max(0, convStep))).
+                set reCapShort to true.
             }
-            else { set reDPrev to reDT. set reChi to -sg*cA. }
-            // HOLD 3) where would a turn started now end (laterally)?
-            local oTrN is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", reAoATurn, reSimPhi, 0)))[0].
-            set reYEnd to oTrN[1].
-            // HOLD 4) AoA: straight + turn + glide must end at P2 (secant, second point alternates between the AoA limits)
-            local a0 is max(reAoAMinP, min(aMaxA, reAH)).
-            local oo0 is reHoldX(a0, xT, yT, reChi, vMag, altitude, gNow, reDT).
-            local o0 is oo0[2].
-            if o0[7] set reHEnd to max(0, o0[4]).                             // [m] predicted handover altitude (sets P2), only from sims that reached reVTerm
-            set reHT to oo0[0][4].  set reVT to oo0[0][3].  set reH1 to oo0[1][4].  set reV1 to oo0[1][3].   // predicted turn start / roll-out
-            local a1 is aMaxA.
-            if mod(reNPlan, 2) = 0 set a1 to reAoAMinP.
-            if abs(a1 - a0) < 2 { if a0 + 3 <= aMaxA set a1 to a0 + 3. else set a1 to a0 - 3. }
-            local o1 is reHoldX(a1, xT, yT, reChi, vMag, altitude, gNow, reDT)[2].
-            if a0 <= reAoAMinP + 0.01 set reXLo to o0[0].                    // flying at an AoA limit: that limit's range is o0 itself
-            if a0 >= aMaxA - 0.01 set reXHi to o0[0].                        // (before, it was never updated there and went stale)
-            if a1 = reAoAMinP set reXLo to o1[0].
-            else if a1 = aMaxA set reXHi to o1[0].
-            local slp is -1000.
-            if abs(o1[0] - o0[0]) > 1 set slp to (o1[0] - o0[0])/(a1 - a0).
-            local mrg is reKMarg*max(0, xH - xT).                                // [m] energy reserve, shrinks toward P2
-            if slp < 0 {
-                // fly reAoAHold while the predicted surplus stays within the tolerance (energy kept for later, when the prediction is better); a shortfall is corrected at once
-                local tol is min(reXTol + reKTolR*max(0, xH - xT), reKBurn*max(0, xH - reXHi)).
-                local xNom is o0[0] + slp*(max(reAoAMinP, min(aMaxA, reAoAHold)) - a0).
-                local xTg is max(xH + mrg, min(xH + max(tol, mrg), xNom)).
-                if reCapBurn and reCapBad set xTg to xH + mrg.                   // turn can't be flown: spend the surplus now (slower turn start = tighter turn)
-                local stp is 5*max(1, hEl/reSpPeriod).                           // AoA step per plan scales with the time since the last plan
-                set reAH to max(reAoAMinP, min(aMaxA, a0 + max(-stp, min(stp, (xTg - o0[0])/slp)))).
-            }
-            else set reAH to a0.
-            set reRangeErr to o0[0] - xH.
-            // HOLD 5) heading goal: smaller turn if it can't be flown or the range is short, bigger turn on a range surplus
-            local dR is 0.
-            local rr is min(reRelaxStepMax, reRelaxRate*max(reSpPeriod, hEl)).   // [deg] heading goal step: rate x time since the last plan, capped
-            set reHPlanPrev to now.
-            local capR is reCapBad and not (reCapBurn and o0[0] > xH + mrg + reXTol).   // cap limit counts only once the surplus is spent
-            if reMaxTurn {
-                // max turn: give heading back only if even the best range is short, or a turn started now already ends past P1;
-                // turn a range surplus (beyond the reserve) into heading, down to the overshoot, while the turn is still far enough ahead
-                if capR and oTrN[7] and oTrN[0] < -reD1E set capR to false.
-                local xB is max(reXLo, o0[0]).                                          // [m] best predicted range this plan
-                local vC is -sg*vMag*cos(gNow)*sin(psiNow).                             // [m/s] closure speed toward the final line
-                set reTLead to reDT/vMag.                                               // [s] time until the turn starts: planned start, or when a turn then reaches the line
-                if vC > 1 set reTLead to max(reTLead, sg*reYEnd/vC).
-                else set reTLead to 1e9.
-                if reCapLead and capR and reTLead < reDnLead set capR to false.        // turn imminent: the TURN closes the loop
-                if xB < xH - reXTol or capR { if reRelaxRoom > 0.05 set dR to min(rr, reRelaxRoom). }
-                else if xB > xH + reXTol + reMxMrg and reRelax > reRelaxF and reTLead > reDnLead set dR to -min(rr*reRelaxDnK, reRelax - reRelaxF).
-            }
-            else if reXLo < xH - reXTol or capR { if reRelaxRoom > 0.05 set dR to min(rr, reRelaxRoom). }   // never give heading back while the turn can't be flown
-            else if reXHi > xH + reXTol and reRelax > 0 and not reTBeh and reDT > vMag*reDnLead set dR to -min(rr*reRelaxDnK, reRelax).
-            else if reXLo > xH + reXTol and reRelax > reRelax0 and not reTBeh and reDT > vMag*reDnLead set dR to -min(rr*reRelaxDnK, reRelax - reRelax0).
-            if reKRelaxOn and dR <> 0 {
-                if reRelax = 0 set reSigR to reSigP.
-                set reRelax to reRelax + dR.
-                if abs(reRelax - reRelaxLog) >= 2 {
-                    reLogEv("ReGuid heading goal: lowered " + round(reRelax,1) + " deg (start " + round(reRelax0,1) + ", min " + round(reRelaxF,1) + ", turn lead " + round(min(999, reTLead)) + " s), turn " + round(cA,1) + " deg, cap " + reCapBad + ", range at AoA min/max " + round((reXLo - xH)/1000,1) + " / " + round((reXHi - xH)/1000,1) + " km").
-                    set reRelaxLog to reRelax.
+            if relaxStep <> 0 {
+                set reRelax to reRelax + relaxStep.
+                set rePsiH to min(-1, rePsiH + relaxStep).                    // the frame rotates with the line on the next call
+                if abs(reRelax - reRelaxLogV) >= 2 {
+                    reLogEv("ReGuid final line rotation " + round(reRelax,1) + " deg (start " + round((1 - reKHdg)*reRot,1) + "): AoA " + round(reAH,1) + ", turn-now capacity " + round(reDPsiMax,1) + " deg, roll-out " + round(holdT[3]) + " m/s").
+                    set reRelaxLogV to reRelax.
                 }
             }
         }
         else if useHAC and reTurnOn and not reFinal {
-            // TURN: bank so the turn ends on the final line (secant around the last bank)
-            local p0 is rePhFB.
-            local p1 is p0 - 5.
-            if p1 < rePhiFbMin set p1 to p0 + 5.
-            local y0 is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", reAT, p0, 0)))[0][1].
-            local y1 is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", reAT, p1, 0)))[0][1].
-            set reYEnd to y0.
-            if abs(y1 - y0) > 1 set rePhFB to max(rePhiFbMin, min(rePhiMaxH, p0 - y0*(p1 - p0)/(y1 - y0))).
-            local phSec is rePhFB.
-            if reTurnMax set rePhFB to max(rePhFB, reSimPhi).                     // max turn: never less than the planned turn bank ...
-            if reTurnMax set reSimVK to 1.                                        // (unfinished turn: predict to the handover speed, not 0.9 of it)
-            if reTurnMax and rePhFB > phSec {                                     // ... unless even the best TURN AoA can't reach P2 with it: then less turn, more range
-                local xb is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", reAoATurnMin, rePhFB, 0), list("G", aMid, 0, reVTerm)))[1].
-                local xHb is -max(0.5*abs(xH), sqrt(max(0, xH^2 - xb[1]^2))).
-                if xb[0] < xHb set rePhFB to phSec.
+            // TURN: bank so the turn ends on the final line, AoA so the handover is at P2
+            local turnAoA is max(reAoATurnMin, min(aTurnTop, reAT)).
+            local turnPlan is reFSim(xT, yN, psiN, vMag, altitude, gNow, phiN, list(list("T", turnAoA, rePhFB, 0), list("G", turnAoA, 0, reVTerm))).
+            local turnEnd is turnPlan[0].
+            local turnX is reXEnd(turnPlan[1]).
+            set reHEnd to max(0, turnPlan[1][4]).
+            local turnRangeErr is turnX - xH.
+            set reYEnd to turnEnd[1].  set reXR to turnEnd[0].  set reVR to turnEnd[3].  set reRangeErr to turnRangeErr.
+            if reSlA > -0.5 or mod(reNPlan, reNSlope) = 0 {
+                local slopeAoA is turnAoA + 3.
+                if slopeAoA > aTurnTop set slopeAoA to turnAoA - 3.
+                local slopeX is reXEnd(reFSim(xT, yN, psiN, vMag, altitude, gNow, phiN, list(list("T", slopeAoA, rePhFB, 0), list("G", slopeAoA, 0, reVTerm)))[1]).
+                if abs(slopeX - turnX) > 1 and abs(slopeAoA - turnAoA) > 0.1 set reSlA to min(-1, (slopeX - turnX)/(slopeAoA - turnAoA)).
             }
-            // TURN AoA: turn + glide must end at P2
-            local aTop is min(aMaxA, reAoARetMax).
-            local a0 is max(reAoATurnMin, min(aTop, reAT)).
-            local a1 is a0 + 3.
-            if a1 > aTop set a1 to a0 - 3.
-            local xs0 is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", a0, rePhFB, 0), list("G", aMid, 0, reVTerm)))[1].
-            local x0 is xs0[0].
-            if xs0[7] set reHEnd to max(0, xs0[4]).
-            local xHt is xH.                                                // max turn: the handover may be off the line -> P2 is a distance to the target, not a point on the line
-            if reTurnMax set xHt to -max(0.5*abs(xH), sqrt(max(0, xH^2 - xs0[1]^2))).
-            set reXH to xHt.
-            local x1 is reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", a1, rePhFB, 0), list("G", aMid, 0, reVTerm)))[1][0].
-            local slp is -1000.
-            if abs(x1 - x0) > 1 set slp to (x1 - x0)/(a1 - a0).
-            if slp < 0 set reAT to max(reAoATurnMin, min(aTop, a0 + max(-5, min(5, (xHt - x0)/slp)))).
-            else set reAT to a0.
-            set reRangeErr to x0 - xHt.
-            set reSimVK to 0.9.
+            set reAT to max(reAoATurnMin, min(aTurnTop, turnAoA + max(-reAStep, min(reAStep, -turnRangeErr/reSlA)))).
+            // bank: a tighter turn ends earlier;  d(y_end)/d(bank) = Y_turn·cot(bank) per rad
+            local turnLateral is max(500, abs(yN - turnEnd[1])).
+            local turnSlope is turnLateral/57.2958*cos(rePhFB)/max(0.1, sin(rePhFB)).
+            if turnEnd[7] set rePhFB to max(rePhiFbMin, min(reEqPhi, rePhFB - turnEnd[1]/max(1, turnSlope))).
+            else set rePhFB to reEqPhi.
+            if rePhFB >= reEqPhi - 0.01 and (not turnEnd[7] or turnEnd[3] < reKCapT*reVTerm) {   // full bank and still short: rotate the line (the bellyflop aligns it)
+                set reRelax to reRelax + max(0, min(min(reRelaxRate*reSpPeriodT, reKT*ln(reVTerm/max(0.5*reVTerm, turnEnd[3]))*57.2958), reRot + reHdgOverMax - reRelax)).
+            }
         }
         else {
-            // FINAL / STRAIGHT: wings-level glide must end at P2
-            local xNow is xT.
-            if not useHAC set xNow to -dTgt.
-            local a0 is reAF.
-            if a0 < 0 set a0 to reAoACmd.
-            set a0 to max(reAoAMinP, min(aMaxA, a0)).
-            local a1 is a0 + 3.
-            if a1 > aMaxA set a1 to a0 - 3.
-            local xs0 is reFSim(xNow, 0, 0, vMag, altitude, gNow, 0, list(list("G", a0, 0, reVTerm)))[0].
-            local x0 is xs0[0].
-            if xs0[7] set reHEnd to max(0, xs0[4]).
-            local xHf is xH.                                                // max turn: still off the line -> P2 as a distance to the target
-            if reTurnMax and useHAC set xHf to -max(0.5*abs(xH), sqrt(max(0, xH^2 - yT^2))).
-            set reXH to xHf.
-            local x1 is reFSim(xNow, 0, 0, vMag, altitude, gNow, 0, list(list("G", a1, 0, reVTerm)))[0][0].
-            local slp is -1000.
-            if abs(x1 - x0) > 1 set slp to (x1 - x0)/(a1 - a0).
-            if slp < 0 set reAF to max(reAoAMinP, min(aMaxA, a0 + max(-8, min(8, (xHf - x0)/slp)))).
-            else set reAF to a0.
-            set reRangeErr to x0 - xHf.
+            // FINAL / STRAIGHT: wings-level glide to P2
+            local finX is xT.  local finY is yN.  local finPsi is psiN.
+            if not useHAC { set finX to -dTgt. set finY to 0. set finPsi to 0. }
+            local finAoA is reAF.
+            if finAoA < 0 set finAoA to reAoACmd.
+            set finAoA to max(reAoAMinP, min(aMaxA, finAoA)).
+            local finPlan is reFSim(finX, finY, finPsi, vMag, altitude, gNow, 0, list(list("G", finAoA, 0, reVTerm)))[0].
+            local finEnd is reXEnd(finPlan).
+            if finPlan[7] set reHEnd to max(0, finPlan[4]).
+            if reSlA > -0.5 or mod(reNPlan, reNSlope) = 0 {
+                local slopeAoA is finAoA + 3.
+                if slopeAoA > aMaxA set slopeAoA to finAoA - 3.
+                local slopeX is reXEnd(reFSim(finX, finY, finPsi, vMag, altitude, gNow, 0, list(list("G", slopeAoA, 0, reVTerm)))[0]).
+                if abs(slopeX - finEnd) > 1 and abs(slopeAoA - finAoA) > 0.1 set reSlA to min(-1, (slopeX - finEnd)/(slopeAoA - finAoA)).
+                else if reSlA > -0.5 set reSlA to -1000.
+            }
+            set reAF to max(reAoAMinP, min(aMaxA, finAoA + max(-8, min(8, -(finEnd - xH)/reSlA)))).
+            set reRangeErr to finEnd - xH.
         }
         set reSimNP to reSimN.
     }
-    else if useHAC and not reTurnOn and not reFinal and reAH > 0 and now > reTrigLast + reSpPeriodT {
-        set reTrigLast to now.                                            // turn-now check between HOLD plans
-        set reYEnd to reFSim(xT, yT, psiNow, vMag, altitude, gNow, phiF, list(list("T", reAoATurn, reSimPhi, 0)))[0][1].
-    }
 
     // --- mode changes ---
-    if useHAC and not reTurnOn and not reFinal and reAH > 0 {
-        local lead is reVh*abs(sin(psiNow))*reSpPeriodT.                 // [m] lateral closure until the next check
-        local past is reTBeh or (reTX - xT)*cos(psiNow) + (reTY - yT)*sin(psiNow) < 0.
-        local yOv is 0.                                                   // [m] max turn: start later, so the turn would end this far past the heading-goal line
-        if reTurnMax set yOv to reTurnLateK*abs(reXH)*abs(sin(reRelax - reRelaxF)).
-        local trgT is reSigP*psiNow < -reFinHdg and (reSigP*reYEnd <= lead - yOv or (past and reSigP*reYEnd <= 4*lead - yOv)).
-        if reTurnMax and reSigP*psiNow < -reFinHdg and reSigP*yT < 0 set trgT to true.   // already past the heading-goal line: turn now
-        if trgT {
+    if useHAC and not reTurnOn and not reFinal and rePsiH > -900 {
+        if yN <= reY1 + 0.5*closeRate*min(3, dt) and reNPlan >= 3 and not reCapShort {   // turn start reached (half a call interval early: the checks are dt apart)
             set reTurnOn to true.
-            set reSigT to reSigP.
             set reTrig to "turn".
-            set reTurnNeed to -reSigP*psiNow.
-            set reAT to reAoATurn.
+            set reAT to reAH.
             set rePhFB to reSimPhi.
             set reSpLast to 0.
-            set rePred to list(xT, reTurnNeed, vMag).
-            if reTurnMax {                                                 // turn toward the tower heading (+ overshoot) from here on
-                if reRelax = 0 set reSigR to reSigP.
-                set reRelax to reRelaxF.
-            }
-            reLogEv("ReGuid TURN: V " + round(vMag) + " m/s, alt " + round(altitude/1000,1) + " km, " + round(-xT/1000,1) + " km before the target, turn " + round(reTurnNeed,1) + " deg (plan " + round(reCS,1) + "), AoA " + round(reAoACmd,1) + ", heading goal lowered " + round(reRelax,1) + " deg").
+            set reTurnLog to list(xT, -psiN, vMag).
+            reLogEv("ReGuid TURN: V " + round(vMag) + " m/s, alt " + round(altitude/1000,1) + " km, " + round(-xT/1000,1) + " km before the target, turn " + round(-psiN,1) + " deg, AoA " + round(reAoACmd,1) + ", final line rotation " + round(reRelax,1) + " deg").
         }
-        else if (xT > -reD1E and abs(psiNow) < reFinHdg) or xT > -0.5*reD1E or vMag < reKLate*reVTerm {
+        else if vMag < reKLate*reVTerm {
             set reFinal to true.
+            set reAF to reAoACmd.
             set reTrig to "late".
-            if abs(psiNow) < reFinHdg set reTrig to "none".
             set reSpLast to 0.
-            set reAct to list(xT, reSigP*yT, vMag).
-            reLogEv("ReGuid FINAL without TURN (" + reTrig + "): V " + round(vMag) + " m/s, " + round(-xT/1000,1) + " km before the target, lat " + round(yT/1000,1) + " km, heading " + round(psiNow,1) + " deg vs final line").
+            reLogEv("ReGuid FINAL without TURN (late): V " + round(vMag) + " m/s, " + round(-xT/1000,1) + " km before the target, lat " + round(yT/1000,1) + " km, heading " + round(psiNow,1) + " deg vs final line").
         }
     }
-    if useHAC and reTurnOn and not reFinal and (abs(psiNow) < reFinHdg or reSigT*psiNow > 0) {
+    if useHAC and reTurnOn and not reFinal and psiN > -reFinHdg {
         set reFinal to true.
+        set reAF to reAoACmd.
         set reSpLast to 0.
-        set reAct to list(xT, reSigT*yT, vMag).
-        reLogEv("ReGuid roll-out: V " + round(vMag) + " m/s, alt " + round(altitude/1000,1) + " km, " + round(-xT/1000,1) + " km before the target (P1 " + round(reD1E/1000,1) + "), lat " + round(yT/1000,2) + " km, heading " + round(psiNow,1) + " deg vs final line").
+        set reRollLog to list(xT, yN, vMag).
+        reLogEv("ReGuid roll-out: V " + round(vMag) + " m/s, alt " + round(altitude/1000,1) + " km, " + round(-xT/1000,1) + " km before the target (P1 " + round((-xH + reD1Gap)/1000,1) + "), lat " + round(yT/1000,2) + " km, heading " + round(psiNow,1) + " deg vs final line").
     }
     if not useHAC set reMode to "STRAIGHT".
     else if reFinal set reMode to "FINAL".
@@ -14611,15 +14621,15 @@ function ReGuidUpdate {
     local aTgt is reAoACmd.
     if reAoACmd = 0 set aTgt to aNow.
     if reFinal or not useHAC { if reAF > 0 set aTgt to reAF. }
-    else if reTurnOn set aTgt to reAT.
+    else if reTurnOn set aTgt to max(reAoATurnMin, min(aTurnTop, reAT)).
     else if reAH > 0 set aTgt to reAH.
     set aTgt to max(reAoAMinP, min(aMaxA, aTgt)).
     if reAoACmd = 0 set reAoACmd to aNow.
     set reAoACmd to reAoACmd + max(-reAoARate*dt, min(reAoARate*dt, aTgt - reAoACmd)).
 
-    // --- bank: HOLD heading law, closed-loop TURN bank, FINAL lateral loop ---
+    // --- bank: HOLD heading law, TURN bank, FINAL lateral loop ---
     local aLat is 0.
-    if useHAC and reTurnOn and not reFinal set aLat to reSigT*max(reLift, 0.1)*sin(rePhFB).
+    if useHAC and reTurnOn and not reFinal set aLat to sideSign*max(reLift, 0.1)*sin(rePhFB).
     else if reFinal or not useHAC {
         // FINAL: lateral speed toward the final line, limited so it can always be stopped -> no bank limit cycle
         local aMx is max(reLift, 0.1)*sin(reFinPhi).                       // [m/s²] lateral accel at the FINAL bank limit
@@ -14629,16 +14639,11 @@ function ReGuidUpdate {
         local vyP is vy + vdot(reAeroV, e2)*reFinLead.                      // [m/s]  lateral speed predicted over the bank lag
         set aLat to max(-aMx, min(aMx, (vyD - vyP)/reFinTv)).               // [m/s²]
     }
-    else set aLat to reVh*(reWrap360(reChi - psiNow + 180) - 180)/(57.2958*reHoldTh).   // [m/s²] HOLD: heading toward the turn start
+    else if rePsiH > -900 set aLat to reVh*(sideSign*rePsiH - psiNow)/(57.2958*reHoldTh).   // [m/s²] HOLD: heading law toward the aim heading
     local aVec is uR*aLat.
     local rightV is vcrs(vel, upV):normalized.
     local sgn is 1.
     if vdot(aVec, rightV) < 0 set sgn to -1.
-    local viH  is vxcl(upV, velocity:orbit):mag.
-    local gNet is gMag - viH^2/(body:radius + altitude).
-    local phiEq is 90.
-    if reLift > 0.1 set phiEq to arccos(max(-1, min(1, reKEq*gNet/reLift))).
-    set phiEq to max(rePhiEqMin, phiEq).
     local phiMaxM is min(rePhiMaxP, phiEq).
     if reTurnOn and not reFinal set phiMaxM to rePhiMaxH.
     else if reFinal or not useHAC set phiMaxM to reFinPhi.
@@ -15279,7 +15284,8 @@ function ShipLandGuidance {
             local flipStagTime is 0.9.
             if (defined staggerDelay) set flipStagTime to staggerDelay.
             if now < slFlipT0 + flipStagTime + 0.3 set flipAccPred to max(aMax, slFlipEngF*SLEngines:length/max(ship:mass, 0.001)).   // engines still coming up
-            local flipThrLo is max(ThrottleMin, slFlipThrMin).
+            set slFlipCap to min(1, max(ThrottleMin, slFlipTWRMax*gMag/aMax)).                     // [-] throttle at the TWR cap
+            local flipThrLo is min(max(ThrottleMin, slFlipThrMin), slFlipCap).
             if now >= slFlipNext {
                 set slFlipNext to now + slFlipPlanDt.
                 local flipRelHor is vxcl(upV, slRefPoint() - tgt).
@@ -15287,12 +15293,14 @@ function ShipLandGuidance {
                 local flipPhi0 is arctan2(vdot(tAx, slFlipHDir), vdot(tAx, upV)).
                 local flipPhiF is arctan2(vdot(fwdCmd, slFlipHDir), vdot(fwdCmd, upV)).
                 local flipDragMeas is max(0.5, vdot(slFromSurf(slDist), -flipVelSurf:normalized)).
-                set slFlipU to slFlipPlan(abs(e), slW*sE, flipPhi0, flipPhiF, vdot(flipRelHor, slFlipHDir), dz, vdot(flipVelSurf, slFlipHDir), vdot(flipVelSurf, upV), flipAccPred, flipDragMeas, flipThrLo).
+                set slFlipU to slFlipPlan(abs(e), slW*sE, flipPhi0, flipPhiF, vdot(flipRelHor, slFlipHDir), dz, vdot(flipVelSurf, slFlipHDir), vdot(flipVelSurf, upV), flipAccPred, flipDragMeas, flipThrLo, slFlipCap).
             }
-            local flipAlphaNeed is 0.                                                // authority: brake the current rate with the throttle-dependent pitch accel
-            if slW*sE > 0 set flipAlphaNeed to slW^2/(2*max(1, abs(e) - slHandAng))/slFlipKA.
-            local flipThrAuth is slFlipThrRef*(flipAlphaNeed/slFlipAlpha - slFlipAeroA)/(1 - slFlipAeroA).
+            local flipAlphaNeed is 0.                                                // authority: brake the closing rate down to the hand-over rate by the target
+            if slW*sE > 0 set flipAlphaNeed to max(0, slW^2 - slHandRate^2)/(2*max(3, abs(e)))/slFlipKA.
+            local flipThrAuth is min(slFlipCap, slFlipThrRef*(flipAlphaNeed/slFlipAlpha - slFlipAeroA)/(1 - slFlipAeroA)).   // authority stays below the TWR cap
             local flipThrCmd is min(1, max(flipThrLo, max(slFlipU, flipThrAuth))).
+            local flipSinkLo is sqrt(2*max(0, aMax*min(1, ThrottleMin + slFlipBurnMarg) - gMag)*max(1, dz)).
+            if S < flipSinkLo set flipThrCmd to flipThrLo.                          // already slower than the burn can use: no extra braking
             set slThrot to slThrot + max(-slThrRate*dt, min(slThrRate*dt, flipThrCmd - slThrot)).
         }
         else set slThrot to slFlipThr.
@@ -15322,7 +15330,7 @@ function ShipLandGuidance {
     clearScreen.
     print "RadarAlt: " + round(RadarAlt,1).
     if slPhase = "FLIP" print "Flip rate / target rate: " + round(slQ,1) + " / " + round(slWT,1) + " deg/s".
-    if slPhase = "FLIP" and slFlipThrAuto print "Flip throttle: " + round(slThrot,2) + " (plan " + round(slFlipU,2) + ") | drift past tower " + round(slFlipXM) + " m".
+    if slPhase = "FLIP" and slFlipThrAuto print "Flip throttle: " + round(slThrot,2) + " (plan " + round(slFlipU,2) + ", TWR cap " + round(slFlipCap,2) + ") | drift past tower " + round(slFlipXM) + " m".
     print "horizontal Distance: " + round(rel:mag).
     if slPhase <> "FLIP" print "Gimbal sign " + slGimbSign + " (flip check " + round(slGimbCorr,2) + ")".
     if slPhase <> "FLIP" print "Gimbal thrust offset: " + round(vang(slThrActual, facing:forevector),1) + " deg | shaping lag " + round(vang(slCmdDir, aThr),1) + " deg | tgo " + round(slTgo,1) + " s".
