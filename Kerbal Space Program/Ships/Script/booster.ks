@@ -1042,8 +1042,7 @@ if bodyexists("Earth") {
         set offshoreSite to latlng(28.549,-80.5).
         set BoosterHeight to 70.6.
         set LiftingPointToGridFinDist to 4.5.
-        set LFBoosterFuelCutOff to 8000.
-        if not BoosterSingleEngines set LFBoosterFuelCutOff to 15000.
+        set LFBoosterFuelCutOff to 10000.
         if FAR {
             set LngCtrlPID to PIDLOOP(0.35, 0.45, 0.27, -10, 10).
         }
@@ -1052,7 +1051,7 @@ if bodyexists("Earth") {
         }
         set BoosterGlideDistance to 2800. //2400 
         if BoosterSingleEngines set BoosterGlideDistance to BoosterGlideDistance * 1.07.
-        if BoosterType:contains("Block3") set BoosterGlideDistance to 3200.
+        if BoosterType:contains("Block3") set BoosterGlideDistance to 3000.
         set BoosterGlideFactor to 1.05.
         set VelCancelFactor to 1.
         set LngCtrlPID:setpoint to 20. //24
@@ -1066,7 +1065,7 @@ if bodyexists("Earth") {
             set BoosterRaptorThrust3 to 2510.
         }
         set Scale to 1.6.
-        set CorrFactor to 0.7.
+        set CorrFactor to 0.4.
         set PIDFactor to 24.
         set CatchVS to -0.5.
     }

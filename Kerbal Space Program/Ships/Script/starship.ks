@@ -669,7 +669,7 @@ set BoosterAp to 35000.
 set config:obeyhideui to false.
 
 set Phase2 to false.
-
+set deorbited to false.
 set DeOrbitEngNr to 1. // Engine used for Single Engine DeOrbit Burn
 set InsertEngNr to 1.  // Engine used for Orbital Insertion Burn (not SBTO)
 set MZHeight to 60*Scale.
@@ -1801,7 +1801,7 @@ set reAimFull   to 4.       // [-]    every n-th HOLD plan uses the full bracket
 // --- heading goal (rotation of the final line toward the ship) ---
 set reRelaxStepMax to 6.   // [deg]  max heading-goal step per plan (the time-scaled steps reached 8-9° and cycled)
 set reMaxTurn   to true.    // [-]    max turn: the heading goal goes back down (bigger turn) whenever the best-range prediction has a surplus, down to an overshoot past the tower line
-set reHdgOverMax to 5.      // [deg]  max overshoot past the tower line (the bellyflop turns it back)
+set reHdgOverMax to 0.      // [deg]  max overshoot past the tower line (the bellyflop turns it back)
 set reHdgOverK  to 0.15.    // [-]    overshoot = min(reHdgOverMax, k · tower rotation)  (15° -> 2.3°, 25° -> 3.8°, >= 33° -> 5°)
 set reMxMrg     to 3000.    // [m]    range kept in reserve (beyond reXTol) before a surplus is turned into more heading
 set reD2Rest    to 0.       // [m/deg] P2 moves this much further out per degree left to the bellyflop (was 40: the lateral correction costs the bellyflop range, it doesn't need more distance)
@@ -8779,11 +8779,10 @@ if addons:tr:available and not startup {
             Launch().
         }
     }
-    if ship:status = "FLYING" and eta:periapsis < eta:apoapsis and alt:radar > 1000 or ship:status = "SUB_ORBITAL" and eta:periapsis < eta:apoapsis and alt:radar > 1000 {
-        if InsertionPlanned {
+    if InsertionPlanned or (ship:status = "FLYING" or ship:status = "SUB_ORBITAL") and periapsis < body:atm:height and eta:apoapsis < eta:periapsis and not deorbited 
             InsertionBurn().
-        }
-        else if ship:body:atm:exists {
+    if ship:status = "FLYING" and eta:periapsis < eta:apoapsis and alt:radar > 1000 or ship:status = "SUB_ORBITAL" and eta:periapsis < eta:apoapsis and alt:radar > 1000 {
+        if ship:body:atm:exists {
             ReEntryAndLand().
         }
         else {
@@ -10263,10 +10262,20 @@ Function LaunchSteering {
     }
 
     if alt:radar < 80*Scale {
-        set result to lookdirup(heading(myAzimuth + TargetError, 90):vector, LaunchRollVector).
+        if vAng(-facing:topvector,vCrs(up:vector,north:vector)) < 91 {
+            set result to lookdirup(heading(vAng(-facing:topvector,north:vector), 90):vector, LaunchRollVector).
+        }
+        else {
+            set result to lookdirup(heading(180+vAng(-facing:topvector,north:vector), 90):vector, LaunchRollVector).
+        }
     } 
     else if altitude - LaunchElev < 120*Scale {
-        set result to lookdirup(heading(myAzimuth + TargetError, 88):vector, LaunchRollVector).
+        if vAng(-facing:topvector,vCrs(up:vector,north:vector)) < 91 {
+            set result to lookdirup(heading(vAng(-facing:topvector,north:vector), 88):vector, LaunchRollVector).
+        }
+        else {
+            set result to lookdirup(heading(180+vAng(-facing:topvector,north:vector), 88):vector, LaunchRollVector).
+        }
     } 
     else if altitude - LaunchElev < 1000 {
         if RSS {
@@ -10666,6 +10675,8 @@ function InsertionDV {
 
 function InsertionBurn {
     parameter AlignTime is 20.
+    sas off.
+    set textbox:style:bg to "starship_img/starship_main_square_bg".
 
     set InsertBurnComplete to false.
     set config:ipu to CPUSPEED.
@@ -10763,8 +10774,21 @@ function InsertionBurn {
             set message3:text to "<b>Burn Duration:</b>      " + round(InsBurnDuration) + "s".
             wait 0.05.
         }
-        lock throttle to 0.
-        if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:shutdown.
+        set waitIns to true.
+        if InsDeltaV < 0.4 {
+            lock throttle to 0.
+            if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:shutdown.
+            set waitIns to false.
+        }
+        else when InsDeltaV < 0.5 then {
+            lock throttle to 0.
+            if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:shutdown.
+            set waitIns to false.
+        }
+
+        until not waitIns {
+            wait 0.05.
+        }
 
         for i in range(0, SLEngines:length) {
             if SLEngines[i]:hassuffix("activate") {
@@ -10796,6 +10820,7 @@ function InsertionBurn {
     set steeringManager:maxstoppingtime to mST.
     if InsDone LogToFile("Insertion Burn complete: " + round(apoapsis/1000, 1) + "km x " + round(periapsis/1000, 1) + "km").
     else LogToFile("Insertion Burn NOT completed (Engine failures / Abort)").
+    ClearInterfaceAndSteering().
     set InsertBurnComplete to true.
 }
 
@@ -14712,7 +14737,7 @@ function ReGuidUpdate {
                 ShipLandInit().
                 when true then { ShipLandGuidance(). return slGActive. }
                 lock throttle to slThrot. 
-                setflaps(40, 50, 1, 0).
+                setflaps(33, 66, 1, 10).
                 when time:seconds > LandingFlipStart + staggerDelay/1.8 then {
                     if SLEngines[1]:hassuffix("activate") SLEngines[1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 100).
                     if random() < SLIgnCha/60 if SLEngines[1]:hassuffix("activate")  SLEngines[1]:getmodule("ModuleEnginesFX"):SetField("thrust limiter", 100).
@@ -14731,7 +14756,7 @@ function ReGuidUpdate {
                 set CancelVelocityHasStarted to true.
             }
             when time:seconds > LandingFlipStart + 1.5 then if SLactive < 3 set steeringManager:maxstoppingtime to steeringManager:maxstoppingtime * round(SLactive^0.5,3).
-            when vang(facing:forevector,up:vector) < 85 then setflaps(0, 87, 1, 0).
+            when vang(facing:forevector,up:vector) < 85 then setflaps(0, 87, 1, 5).
 
             InhibitButtons(1, 1, 1).
             set SteeringManager:ROLLCONTROLANGLERANGE to 15.
@@ -16894,10 +16919,10 @@ function CheckSlope {
     if SetNewLZNow {
         if addons:tr:hasimpact {
             set impactpos to addons:tr:impactpos.
-            set landingzone to latlng(ship:body:geopositionOf(impactpos:position + vxcl(up:vector, facing:forevector)*GSVec:mag*20):lat, ship:body:geopositionOf(impactpos:position + vxcl(up:vector, facing:forevector)*GSVec:mag*10):lng).
+            set landingzone to latlng(ship:body:geopositionOf(impactpos:position + GSVec*20):lat, ship:body:geopositionOf(impactpos:position + GSVec*10):lng).
         }
         else {
-            set landingzone to latlng(ship:body:geopositionOf(ship:position + vxcl(up:vector, facing:forevector)*GSVec:mag*20):lat, ship:body:geopositionOf(ship:position + vxcl(up:vector, facing:forevector)*GSVec:mag*10):lng).
+            set landingzone to latlng(ship:body:geopositionOf(ship:position + GSVec*20):lat, ship:body:geopositionOf(ship:position + GSVec*10):lng).
         }
     }
     until IsLandingZoneOkay or cancelconfirmed {
@@ -17582,6 +17607,7 @@ function PerformBurn {
                 }
                 else if SingleEngineDeOrbitBurn {
                     if SLEngines[DeOrbitEngNr]:hassuffix("activate") SLEngines[DeOrbitEngNr]:shutdown.
+                    set deorbited to true.
                 }
                 else {
                     set quickengine3:pressed to false.
