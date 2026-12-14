@@ -2229,12 +2229,12 @@ set slFlipLead  to 0.3.      // [s]    braking starts this much earlier (gimbal 
 set slFlipAdTau to 0.6.      // [s]    flip authority: measured pitch accel per unit pitch input, filter time ...
 set slFlipAdLo  to 0.7.      // [-]    ... used as this ...
 set slFlipAdHi  to 1.6.      // [-]    ... to this share of the slFlipAlpha model (Dec-14 log: ~27°/s² measured vs 20 planned)
-set slFlipPredMax  to 1.5.   // [s]    flip target: horizontal law looks ahead by the time the nose still needs (at most this) ...
+set slFlipPredMax  to 0.75.  // [s]    flip target: horizontal law looks ahead by the time the nose still needs (at most this) ... (1.5 + slHLag: target ran at ~18°/s when vx changed fast, Dec-14)
 set slFlipPredWMin to 15.    // [deg/s] ... = remaining angle / max(closing rate, this)
 set slFlipTMax  to 8.        // [s]    hand over to SteeringManager after this flip time at the latest
 set slFlipSign  to 1.
 set slHandAng   to 15.       // [deg]  hand-over to SteeringManager below this error ... (6° was never met: both Dec-14 flips chased the target into the 8 s timeout and handed over at ~50 m)
-set slHandRate  to 4.        // [deg/s] ... and below this rate
+set slHandRate  to 4.        // [deg/s] ... and below this rate (body rate or rate toward the target: Dec-14 the nose sat on a moving target at 0.9°/s body rate, chased it and timed out)
 set slLead      to 0.5.
 set slDistTau   to 0.7.
 set slDistGainV to 0.5.
@@ -2250,7 +2250,7 @@ set slHTauV    to 2.5*Scale^0.5. // [s]  ... speed error -> accel time constant 
 set slHLag     to 1.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship (on top of slLead; measured lag ~1.2 s)
 set slDropOk   to true.     // [-]   1st engine shutdown allowed: two engines can still stop the sink in the height left (FLIP: never)
 set slTermTauV to 2.4.
-set slThrRate  to 4.    // [1/s] max throttle change per second
+set slThrRate  to 2.    // [1/s] max throttle change per second
 set slTgoK      to 1.3.      // [-]    burn time = slTgoK*2*dz/S (1 = constant decel, 2 = old Klumpp 4*dz/S) ...
 set slHNeedK    to 0.6.      // [-]    ... but at least the time the horizontal correction needs, planned with this share of ...
 set slHNeedTilt to 25.       // [deg]  ... the horizontal accel at this tilt ...
@@ -15561,15 +15561,16 @@ function ShipLandGuidance {
             }
             local flipAlphaNeed is 0.                                                // authority: brake the closing rate down to the hand-over rate by the target
             if slW*sE > 0 set flipAlphaNeed to max(0, slW^2 - slHandRate^2)/(2*max(3, abs(e)))/slFlipKA.
+            else if abs(slW) > slHandRate set flipAlphaNeed to slW^2/(2*5)/slFlipKA.     // turning away from the target: stop within ~5° (Dec-14: throttle 0.45 at 37°/s away -> 2.5 s to stop, nose swung to +27°)
             local flipThrAuth is min(slFlipCap, slFlipThrRef*(flipAlphaNeed/slFlipAlpha - slFlipAeroA)/(1 - slFlipAeroA)).   // authority stays below the TWR cap
             local flipThrCmd is min(1, max(flipThrLo, max(slFlipU, flipThrAuth))).
             local flipSinkLo is sqrt(2*max(0, aMax*min(1, ThrottleMin + slFlipBurnMarg) - gMag)*max(1, dz)).
-            if S < flipSinkLo set flipThrCmd to flipThrLo.                          // already slower than the burn can use: no extra braking
+            if S < flipSinkLo set flipThrCmd to max(flipThrLo, min(flipThrCmd, flipThrAuth)).   // already slower than the burn can use: no extra braking (but keep the pitch authority)
             set slThrot to slThrot + max(-slThrRate*dt, min(slThrRate*dt, flipThrCmd - slThrot)).
         }
         else set slThrot to slFlipThr.
 
-        if (abs(e) < slHandAng and abs(slW) < slHandRate) or now > slFlipT0 + slFlipTMax {
+        if (abs(e) < slHandAng and min(abs(slW), abs(slQ)) < slHandRate) or now > slFlipT0 + slFlipTMax {   // on target and not turning: SteeringManager follows a moving target
             set ship:control:neutralize to true.
             if slGimbAuto and abs(slGimbCorr) > 0.05 {
                 if slGimbCorr > 0 set slGimbSign to 1.
@@ -16064,17 +16065,17 @@ function LngLatError {
             if TargetOLM {
                 if STOCK {
                     if ShipSubType:contains("Block2") or ShipType:contains("Block2") or ShipType:contains("Block3") {
-                        if RadarAlt > 6500 set LngLatOffset to -18.
-                        else set LngLatOffset to -10 - vxcl(up:vector, velocity:surface):mag*0.5.
+                        if RadarAlt > 6500 set LngLatOffset to -32.
+                        else set LngLatOffset to -24 - vxcl(up:vector, velocity:surface):mag*0.5.
                     } else if ShipType:contains("Block1"){
-                        if RadarAlt > 6000 set LngLatOffset to -16.
-                        else set LngLatOffset to -8 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6000 set LngLatOffset to -26.
+                        else set LngLatOffset to -20 - vxcl(up:vector, velocity:surface):mag*0.55.
                     } else if ShipType:contains("SN"){
-                        if RadarAlt > 6000 set LngLatOffset to -32.
-                        else set LngLatOffset to -24 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6000 set LngLatOffset to -38.
+                        else set LngLatOffset to -32 - vxcl(up:vector, velocity:surface):mag*0.55.
                     } else {
-                        if RadarAlt > 6500 set LngLatOffset to -15.
-                        else set LngLatOffset to -5 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6500 set LngLatOffset to -28.
+                        else set LngLatOffset to -22 - vxcl(up:vector, velocity:surface):mag*0.55.
                     }
                     set LatOffset to 5.
                 }
