@@ -1797,7 +1797,7 @@ set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for 
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
 set reD1Gap     to 1500.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 3800.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD2        to 4200.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
 set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm (Stock: 16.8-18.6 km)
 set reHEndGuessR to 23000.  // [m]    ... same on RSS (harness: 22.3-25.3 km)
@@ -1881,7 +1881,7 @@ set reTermKN    to 2.4.    // [-]    exponent: L/D falls much faster with AoA th
 set reTermKTau  to 0.65.    // [-]    the excess horizontal speed decays with tau = k·V/drag
 set reTermHGate to 3600.   // [m]    bellyflop gate: the upper bellyflop aims to be on the final descent here; below it the landing AoA (stable descent) with small corrections
 set reTermHBlend to 1000.  // [m]    the upper law hands over to the gate law over this height above the gate
-set reTermDA    to 2.      // [deg]  below the gate: AoA = LandingAoA ± this
+set reTermDA    to 3.      // [deg]  below the gate: AoA = LandingAoA ± this
 set reTermHMin  to 500.    // [m]    below the gate: correction gain floor (height the remaining error is spread over)
 set reTermKREst to 0.      // [-]    bellyflop glide factor C measured in flight, starts at reTermKR
 set reTermKRTau to 8.      // [s]    filter time of the measured glide factor C = total lift/drag·tan(AoA)^reTermKN, clamped to 0.6-1.6 x reTermKR
@@ -2228,7 +2228,7 @@ set slFlipKA    to 0.6.      // [-]    share of slFlipAlpha the braking curve pl
 set slFlipLead  to 0.8.      // [s]    braking starts this much earlier (gimbal / engine response lag)
 set slFlipTMax  to 8.        // [s]    hand over to SteeringManager after this flip time at the latest
 set slFlipSign  to 1.
-set slHandAng   to 6.        // [deg]  hand-over to SteeringManager below this error ...
+set slHandAng   to 15.       // [deg]  hand-over to SteeringManager below this error ... (6° was never met: both Dec-14 flips chased the target into the 8 s timeout and handed over at ~50 m)
 set slHandRate  to 4.        // [deg/s] ... and below this rate
 set slLead      to 0.5.
 set slDistTau   to 0.7.
@@ -2239,8 +2239,11 @@ set slTiltMin   to 16.
 set slTiltH     to 8.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
-set slTauHMin  to 15.      // [s]   horizontal stiffness 
-set slKvH      to 1.2.    // [-]   horizontal damping
+set slHBrakeK  to 0.5.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
+set slHTauP    to 3*Scale^0.5.   // [s]  ... close in: wanted closing speed = distance / slHTauP
+set slHTauV    to 2.5*Scale^0.5. // [s]  ... speed error -> accel time constant (below 2.85 ShipHeights maxstoppingtime 0.9 caps the attitude at ~8°/s: 1.5 s overshot)
+set slHLag     to 1.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship (on top of slLead; measured lag ~1.2 s)
+set slDropOk   to true.     // [-]   1st engine shutdown allowed: two engines can still stop the sink in the height left (FLIP: never)
 set slTermTauV to 2.4.
 set slThrRate  to 4.    // [1/s] max throttle change per second
 set slTgoK      to 1.3.      // [-]    burn time = slTgoK*2*dz/S (1 = constant decel, 2 = old Klumpp 4*dz/S) ...
@@ -2251,8 +2254,8 @@ set slGimbModel to true.     // [-]    disturbance estimate with the real thrust
 set slGimbSign  to 1.        // [-]    -1 if the debug arrow shows the gimbal deflection the wrong way
 set slGimbAuto  to true.     // [-]    set slGimbSign from the flip (gimbal reading vs own pitch command)
 set slGimbCorr  to 0.
-set slSlewW     to 20.       // [deg/s]  thrust direction shaping near the tower ...
-set slSlewA     to 20.       // [deg/s²] ...
+set slSlewW     to 8.        // [deg/s]  thrust direction shaping near the tower ... (what the ship follows there: 7-9°/s measured)
+set slSlewA     to 8.        // [deg/s²] ...
 set slSlewWHi   to 100.      // [deg/s]  ... and from slTiltH ShipHeights up (linear in between)
 set slSlewAHi   to 100.      // [deg/s²]
 set slDebugDraw to false.    // [-]    arrows: green = commanded thrust, yellow = real thrust incl. gimbal
@@ -2275,6 +2278,12 @@ set slLogLzLat  to 0.
 set slLogLzLng  to 0.
 set slLogAbort  to false.
 set slFlipE     to 0.        // [deg]  flip: remaining pitch angle (log)
+set slFlipEY    to 0.        // [deg]  flip: target out of the flip plane (log)
+set slQY        to 0.        // [deg/s] flip: filtered body yaw rate
+set slFlipYawT  to 1.        // [s]    flip yaw hold: wanted rate = error / slFlipYawT ...
+set slFlipYawW  to 10.       // [deg/s] ... at most this
+set slFlipYawSign to 1.      // [-]    kOS: +yaw = nose toward starvector (flip it if the flip yaw runs away)
+set slHVDes     to v(0,0,0). // [m/s]  horizontal speed the braking curve wants (log)
 
 
 // ---------- helpers ----------
@@ -2336,9 +2345,8 @@ function slRefPoint {
     return ship:position + facing:forevector*vdot(p - ship:position, facing:forevector).
 }
 
-function slHeightAboveArms {
-    if slTowerRef or TargetOLM = "false" or LandSomewhereElse return RadarAlt.
-    return RadarAlt - MZHeight.
+function slHeightAboveArms {     // RadarAlt is already measured from the arms when a tower is the target (SetRadarAltitude: ArmsHeight; later the flap-vs-arms lock)
+    return RadarAlt.                // (it subtracted MZHeight again until slTowerRef: 60 m too low in the first half of the flip, Dec-14 Stock)
 }
 
 function slTarget {
@@ -2372,9 +2380,9 @@ function slLogHead {
         if reLogClear and exists(slLogFile) deletepath(slLogFile).
         LOG ("# LandBurn log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | ShipHeight " + round(ShipHeight,1) + " | MZHeight " + round(MZHeight,1) + " | TargetOLM " + TargetOLM + " | CatchVS " + CatchVS + " | ThrottleMin " + ThrottleMin
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
-            + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
-            + " | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
-        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort" to slLogFile.
+            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | HLag " + round(slHLag,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
+            + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
+        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY" to slLogFile.
     }
 }
 
@@ -2407,8 +2415,9 @@ function slLogRow {                                 // one row every slLogPeriod
     local fwdV is facing:forevector.  local topV is facing:topvector.  local starV is facing:starvector.
     local specF is slFromSurf(slLogAF).
     local distW is slFromSurf(slDist).
-    local gimbP is 0.  local gimbY is 0.  local gimbF is 0.
+    local gimbP is 0.  local gimbY is 0.  local gimbF is 0.  local logEngN is 0.
     for logEng in SLEngines {
+        if logEng:hassuffix("thrust") { if logEng:thrust > 0.1 set logEngN to logEngN + 1. }
         if logEng:hassuffix("thrust") and logEng:hassuffix("hasgimbal") {
             if logEng:hasgimbal and logEng:thrust > 0.1 {
                 local logGimb is logEng:gimbal.
@@ -2437,7 +2446,8 @@ function slLogRow {                                 // one row every slLogPeriod
         + "," + round(vdot(specF, e1), 2) + "," + round(vdot(specF, e2), 2) + "," + round(vdot(specF, upV), 2) + "," + round(vdot(specF, topV), 2) + "," + round(vdot(specF, starV), 2)
         + "," + round(vdot(slThrActual, topV), 2) + "," + round(vdot(slThrActual, starV), 2) + "," + round(gimbP, 2) + "," + round(gimbY, 2) + "," + slGimbSign + "," + round(slGimbCorr, 3)
         + "," + round(slFlipE, 1) + "," + round(slW, 2) + "," + round(slQ, 2) + "," + round(ship:control:pitch, 3) + "," + round(errP, 2) + "," + round(errY, 2) + "," + round(errR, 2)
-        + "," + round(logLngErr, 1) + "," + round(logLatErr, 1) + "," + LandSomewhereElse + "," + cAbort) to slLogFile.
+        + "," + round(logLngErr, 1) + "," + round(logLatErr, 1) + "," + LandSomewhereElse + "," + cAbort
+        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3)) to slLogFile.
 }
 
 function slLogWatch {                               // events: phase changes, target moves, abort
@@ -13683,10 +13693,10 @@ function ReEntryAndLand {
                 else set OLMFound to false.
                 if OLMFound when alt:radar < 58000 * Scale then if OLMFound {
                     //hudtext("Loading Tower..",3,2,16,yellow,true).
-                    set Vessel(TargetedOLM):loaddistance:landed:load to DistanceToTarget*1250.
-                    set Vessel(TargetedOLM):loaddistance:prelaunch:load to DistanceToTarget*1250.
-                    set Vessel(TargetedOLM):loaddistance:landed:unpack to DistanceToTarget*1200.
-                    set Vessel(TargetedOLM):loaddistance:prelaunch:unpack to DistanceToTarget*1200.
+                    set Vessel(TargetedOLM):loaddistance:landed:load to DistanceToTarget*1250+alt:radar.
+                    set Vessel(TargetedOLM):loaddistance:prelaunch:load to DistanceToTarget*1250+alt:radar.
+                    set Vessel(TargetedOLM):loaddistance:landed:unpack to DistanceToTarget*1200+alt:radar.
+                    set Vessel(TargetedOLM):loaddistance:prelaunch:unpack to DistanceToTarget*1200+alt:radar.
                     when Vessel(TargetedOLM):loaded then {
                         if Vessel(TargetedOLM):partsnamed("OLM.B2"):length > 0 or Vessel(TargetedOLM):partstitled("Starship Orbital Launch Mount 2"):length > 0 set PadB to true.
                         if Vessel(TargetedOLM):PARTSNAMED("SLE.SS.OLIT.MZ"):length > 0 and Vessel(TargetedOLM):PARTSTITLED("Starship Orbital Launch Integration Tower Base"):length > 0  
@@ -13760,6 +13770,7 @@ function ReEntryAndLand {
         when alt:radar < ship:body:atm:height * 1.01 then {
             set ReentryVector to ReEntrySteering().
             ReRawSteerInit().
+            sas off.
             when true then { if rsActive ReRawSteer(result). return rsActive. }
         }
 
@@ -13798,7 +13809,7 @@ function ReEntryAndLand {
                     wait 0.1.
                     set below300Time to time:seconds.
                     if not DynamicBanking when time:seconds > below300Time + 1.2 then CheckLZReachable().
-                    else when RadarAlt < 6000 * Scale then CheckLZReachable().
+                    else when RadarAlt < 8500 then CheckLZReachable().
                     LogToFile("Vehicle is Subsonic, precise steering activated").
                     when RadarAlt < 7200 then {
                         //InhibitButtons(1, 1, 1).
@@ -15197,7 +15208,7 @@ function ReGuidUpdate {
             when RadarAlt < 15*Scale then if LandSomewhereElse or cAbort SetRadarAltitude().
             when RadarAlt < 5*Scale then if LandSomewhereElse or cAbort SetRadarAltitude().
             
-            when (verticalspeed > -24 and throttle < ThrottleMin + 0.05 and ship:groundspeed < 6 and ThrottleMin * 3 * max(SLEngines[0]:availablethrust, 0.000001) / ship:mass > Planet1G and RadarAlt < 2*ShipHeight) or (verticalSpeed > -24 and throttle < 0.58) then {
+            when ((verticalspeed > -24 and throttle < ThrottleMin + 0.05 and ship:groundspeed < 6 and ThrottleMin * 3 * max(SLEngines[0]:availablethrust, 0.000001) / ship:mass > Planet1G and RadarAlt < 2*ShipHeight) or (verticalSpeed > -24 and throttle < 0.58)) and (not slGActive or slDropOk) then {
                 if SLActive > 2 and SLEngines[0]:hassuffix("activate") {
                     SLEngines[0]:shutdown.
                     SLEngines[0]:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
@@ -15327,6 +15338,8 @@ function ShipLandInit {
     set slQ          to 0.
     set slWT         to 0.
     set slLastFw     to facing:forevector.
+    set slQY         to 0.
+    set slFlipEY     to 0.
     set slFlipT0     to time:seconds.
     set slThrot      to slFlipThr.
     set slGimbCorr   to 0.
@@ -15345,6 +15358,8 @@ function ShipLandInit {
     set slLogAbort   to false.
     set slFlipE      to 0.
     set slLogLast    to 0.
+    set slDropOk     to false.
+    set slHVDes      to v(0,0,0).
     unlock steering. 
 }
 
@@ -15413,18 +15428,23 @@ function ShipLandGuidance {
     if slPhase = "BURN" and slTgo < slTermTauV { set slTerminal to true. set slPhase to "TERM". }
     local tau is max(slTgo, slTermTauV).
 
-    // --- Klumpp / terminal PD ---
-    local tauV is tau.
-    if slTerminal set tauV to slTermTauV.
-    local tauH is max(tau, slTauHMin).
-
+    // --- vertical: Klumpp / terminal PD ---
     local aV is v(0,0,0).
-    if slTerminal set aV to -12*(rel - rT)/tauV^2 - 6*(vel - vT)/tauV.
-    else          set aV to  12*(rT - rel)/tauV^2 - 6*(vel + vT)/tauV.
-    local aCmd is upV*vdot(aV, upV) + vxcl(upV, -12*rel/tauH^2 - slKvH*6*vel/tauH).
-    if slTerminal set aCmd to -12*(rel - rT)/tau^2 - 6*(vel - vT)/tau.
-    else          set aCmd to  12*(rT - rel)/tau^2 - 6*(vel + vT)/tau.
+    if slTerminal set aV to -12*(rel - rT)/tau^2 - 6*(vel - vT)/tau.
+    else          set aV to  12*(rT - rel)/tau^2 - 6*(vel + vT)/tau.
+    // --- horizontal: braking curve to the catch point ---
+    // Klumpp asked for 2-6 m/s² more than the tilt cone gives (and faster than the attitude follows): it overshot by 20 m/s and could not brake back (Dec-14 Stock).
+    // wanted closing speed v = min(sqrt(2·aB·d), d/slHTauP), aB = slHBrakeK·g·tan(slTiltMin); accel = (v_wanted - v)/slHTauV
+    local hRel  is vxcl(upV, rel).
+    local hVel  is vxcl(upV, vel).
+    local hPred is hRel + hVel*slHLag.
+    local hBrk  is slHBrakeK*gMag*tan(slTiltMin).
+    set slHVDes to v(0,0,0).
+    if hPred:mag > 0.001 set slHVDes to -hPred:normalized*min(sqrt(2*hBrk*hPred:mag), hPred:mag/slHTauP).
+    local aCmd is upV*vdot(aV, upV) + (slHVDes - hVel)/slHTauV.
     local aThr is aCmd + upV*gMag - dVec.
+    // 1st engine shutdown (3 -> 2) only if two engines can still stop the sink: 2/3·aMax·(1 - margin) - g > 1.3·S²/(2·dz)
+    set slDropOk to slPhase <> "FLIP" and aMax*2/3*(1 - slThrMargin) - gMag > 1.3*max(0, S)^2/(2*max(dz, 1)).
 
     if slPhase = "BURN" and aThr:mag > (1 - slThrMargin)*aMax
         set slTgo to slSolveTgo(dz, S, (1 - slThrMargin)*aMax - gMag).
@@ -15472,6 +15492,7 @@ function ShipLandGuidance {
         set slFlipE to e.
         if slLastE < -900 set slLastE to e.
         local cgQ    is vdot(fwd - slLastFw, facing:topvector)*57.2958/dt.    // [deg/s] body pitch rate, + = nose toward topvector
+        local cgR    is vdot(fwd - slLastFw, facing:starvector)*57.2958/dt.   // [deg/s] body yaw rate, + = nose toward starvector
         set slLastFw to fwd.
         set slQ  to slQ + (cgQ - slQ)*min(1, dt/0.1).
         local wT is (e - slLastE)/dt + cgQ.                                   // [deg/s] how fast the target itself moves
@@ -15486,7 +15507,11 @@ function ShipLandGuidance {
         if slFlipThrAuto set flipAlphaU to slFlipAlpha*min(1, slFlipAeroA + (1 - slFlipAeroA)*slThrot/slFlipThrRef).   // less thrust = less gimbal torque
         local wRef is sE*min(slFlipWMax, sqrt(2*slFlipKA*flipAlphaU*eL)).           // [deg/s] signed: also brings it back after an overshoot
         set ship:control:pitch to slFlipSign*min(1, max(-1, slFlipKw*(wRef - slW))).
-        set ship:control:yaw to 0.
+        // yaw: keep the nose on the target out of the flip plane (Dec-14: free yaw drifted to 7° sideways, the burn started pushing the wrong way)
+        set slFlipEY to arcsin(min(1, max(-1, vdot(fwdCmd:normalized, facing:starvector)))).   // [deg] + = target toward starvector
+        set slQY to slQY + (cgR - slQY)*min(1, dt/0.1).
+        local wRefY is min(slFlipYawW, max(-slFlipYawW, slFlipEY/slFlipYawT)).
+        set ship:control:yaw to slFlipYawSign*min(1, max(-1, slFlipKw*(wRefY - slQY))).
         set ship:control:roll to 0.
         if slGimbAuto {                                                      // gimbal reading should follow our pitch command
             for gimbEng in SLEngines {
