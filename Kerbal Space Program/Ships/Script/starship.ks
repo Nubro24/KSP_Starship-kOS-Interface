@@ -2244,10 +2244,13 @@ set slTiltMin   to 16.
 set slTiltH     to 8.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
-set slHBrakeK  to 0.75.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
-set slHTauP    to 2*Scale^0.5.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
+set slHBrakeK  to 0.65.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
+set slHTauP    to 1.5*Scale^0.5.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
 set slHTauV    to 2.5*Scale^0.5. // [s]  ... speed error -> accel time constant 
-set slHLag     to 0.2*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship
+set slHLag     to 0.3*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in (Dec-14: 1.5 stopped short, 0.2 caught)
+set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
+set slHAwayRef to 10*Scale.      // [m²/s] blend: away share = clamp(hVel·hRel / slHAwayRef, 0..1) (continuous through vx = 0 and through the catch point)
+set slHLook    to 0.            // [s]  used look-ahead (log)
 set slDropOk   to true.     // [-]   1st engine shutdown allowed: two engines can still stop the sink in the height left (FLIP: never)
 set slTermTauV to 2.4.
 set slHoldR    to 2*Scale.   // [m]   TERM: hold the height above the arms while the catch point is farther than this ...
@@ -2401,9 +2404,9 @@ function slLogHead {
         if reLogClear and exists(slLogFile) deletepath(slLogFile).
         LOG ("# LandBurn log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | ShipHeight " + round(ShipHeight,1) + " | MZHeight " + round(MZHeight,1) + " | TargetOLM " + TargetOLM + " | CatchVS " + CatchVS + " | ThrottleMin " + ThrottleMin
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
-            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | HLag " + round(slHLag,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
+            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
             + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
-        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold" to slLogFile.
+        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook" to slLogFile.
     }
 }
 
@@ -2468,7 +2471,7 @@ function slLogRow {                                 // one row every slLogPeriod
         + "," + round(vdot(slThrActual, topV), 2) + "," + round(vdot(slThrActual, starV), 2) + "," + round(gimbP, 2) + "," + round(gimbY, 2) + "," + slGimbSign + "," + round(slGimbCorr, 3)
         + "," + round(slFlipE, 1) + "," + round(slW, 2) + "," + round(slQ, 2) + "," + round(ship:control:pitch, 3) + "," + round(errP, 2) + "," + round(errY, 2) + "," + round(errR, 2)
         + "," + round(logLngErr, 1) + "," + round(logLatErr, 1) + "," + LandSomewhereElse + "," + cAbort
-        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding) to slLogFile.
+        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2)) to slLogFile.
 }
 
 function slLogWatch {                               // events: phase changes, target moves, abort
@@ -15330,9 +15333,9 @@ function ReGuidUpdate {
 
 //------------------Landing Loop-----------------------///
 function ClosingAngle {
-    set angle1 to (6/(1+constant:e^(-2*((RadarRatio) - 4.2)))) + 3.
-    set angle2 to (8/(1+constant:e^(-7*((RadarRatio) - 2.1)))) + 3.
-    set angle3 to (1/(1+constant:e^(-8*((RadarRatio) - 0.1)))).
+    set angle1 to (3/(1+constant:e^(-2*((RadarRatio) - 4.2)))) + 3.
+    set angle2 to (4/(1+constant:e^(-5*((RadarRatio) - 2.1)))) + 3.
+    set angle3 to (2/(1+constant:e^(-8*((RadarRatio) - 0.1)))).
     set angle to angle1*angle2*angle3.
     if angle > 80 set angle to 80.
     
@@ -15476,8 +15479,10 @@ function ShipLandGuidance {
     // wanted closing speed v = min(sqrt(2·aB·d), d/slHTauP), aB = slHBrakeK·g·tan(slTiltMin); accel = (v_wanted - v)/slHTauV
     local hRel  is vxcl(upV, rel).
     local hVel  is vxcl(upV, vel).
-    local hLook is slHLag.
-    if slPhase = "FLIP" set hLook to slHLag + slFlipTA.                   // flip: judge where the ship will be when the nose arrives (past the tower + moving away -> more back-tilt)
+    local hAway is min(1, max(0, vdot(hVel, hRel)/slHAwayRef)).          // 0: closing in, 1: moving away
+    local hLook is slHLag + (slHLagAway - slHLag)*hAway.
+    if slPhase = "FLIP" set hLook to hLook + slFlipTA.                   // flip: judge where the ship will be when the nose arrives (past the tower + moving away -> more back-tilt)
+    set slHLook to hLook.
     local hPred is hRel + hVel*hLook.
     local hBrk  is slHBrakeK*gMag*tan(slTiltMin).
     set slHVDes to v(0,0,0).
