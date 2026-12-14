@@ -2246,11 +2246,16 @@ set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
 set slHBrakeK  to 0.65.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
 set slHTauP    to 1.5*Scale^0.5.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
-set slHTauV    to 2.5*Scale^0.5. // [s]  ... speed error -> accel time constant 
-set slHLag     to 0.3*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in (Dec-14: 1.5 stopped short, 0.2 caught)
+set slHTauV    to 2.24*Scale^0.5. // [s]  ... speed error -> accel time constant 
+set slHLag     to 0.4*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in (Dec-14: 1.5 stopped short, 0.2 caught)
 set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
 set slHAwayRef to 10*Scale.      // [m²/s] blend: away share = clamp(hVel·hRel / slHAwayRef, 0..1) (continuous through vx = 0 and through the catch point)
 set slHLook    to 0.            // [s]  used look-ahead (log)
+set slTrimTau  to 3.            // [s]  engine out (2 or 1 SL engines): measured steady gimbal trim (thrust incl. gimbal vs nose), filtered this slow ...
+set slTrimMax  to 6.            // [deg] ... at most this; the nose is pointed so that the trimmed thrust (not the nose) is on the command (0 = off: geometric thrust axis only)
+set slTrimVec  to v(0,0,0).     // [-]  lateral part of the thrust direction relative to the nose (sin of the trim angle)
+set slTrimOn   to false.
+set slTAxOff   to 0.            // [deg] geometric thrust-axis offset (log)
 set slDropOk   to true.     // [-]   1st engine shutdown allowed: two engines can still stop the sink in the height left (FLIP: never)
 set slTermTauV to 2.4.
 set slHoldR    to 2*Scale.   // [m]   TERM: hold the height above the arms while the catch point is farther than this ...
@@ -2404,9 +2409,9 @@ function slLogHead {
         if reLogClear and exists(slLogFile) deletepath(slLogFile).
         LOG ("# LandBurn log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | ShipHeight " + round(ShipHeight,1) + " | MZHeight " + round(MZHeight,1) + " | TargetOLM " + TargetOLM + " | CatchVS " + CatchVS + " | ThrottleMin " + ThrottleMin
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
-            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
+            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
             + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
-        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook" to slLogFile.
+        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY" to slLogFile.
     }
 }
 
@@ -2471,7 +2476,7 @@ function slLogRow {                                 // one row every slLogPeriod
         + "," + round(vdot(slThrActual, topV), 2) + "," + round(vdot(slThrActual, starV), 2) + "," + round(gimbP, 2) + "," + round(gimbY, 2) + "," + slGimbSign + "," + round(slGimbCorr, 3)
         + "," + round(slFlipE, 1) + "," + round(slW, 2) + "," + round(slQ, 2) + "," + round(ship:control:pitch, 3) + "," + round(errP, 2) + "," + round(errY, 2) + "," + round(errR, 2)
         + "," + round(logLngErr, 1) + "," + round(logLatErr, 1) + "," + LandSomewhereElse + "," + cAbort
-        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2)) to slLogFile.
+        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2) + "," + round(slTAxOff, 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e1)))), 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e2)))), 2)) to slLogFile.
 }
 
 function slLogWatch {                               // events: phase changes, target moves, abort
@@ -15419,6 +15424,19 @@ function ShipLandGuidance {
     local aMax is max(ship:availablethrust / max(ship:mass, 0.001), 0.001).
     local tAx  is slThrustAxis().
     set slThrActual to slThrustActual().
+    set slTAxOff to vang(tAx, facing:forevector).
+    // engine out: the off-centre thrust needs a steady gimbal trim (Dec-14, 2 SL: thrust 2.7° behind the nose, geometric axis only ~1-1.5°) -> measure it
+    local trimEngOn is 0.
+    for trimEng in SLEngines { if trimEng:hassuffix("thrust") { if trimEng:thrust > 0.1 set trimEngOn to trimEngOn + 1. } }
+    if slTrimMax > 0 and slGimbModel and slPhase <> "FLIP" and trimEngOn > 0 and trimEngOn < SLEngines:length and slThrActual:mag > 0.1 {
+        if not slTrimOn {
+            set slTrimVec to vxcl(facing:forevector, tAx).                  // start from the geometric offset
+            set slTrimOn to true.
+        }
+        set slTrimVec to slTrimVec + (vxcl(facing:forevector, slThrActual:normalized) - slTrimVec)*min(1, dt/slTrimTau).
+        if slTrimVec:mag > sin(slTrimMax) set slTrimVec to slTrimVec:normalized*sin(slTrimMax).
+    }
+    else set slTrimOn to false.
 
     // --- disturbance ---
     local velS  is slToSurf(velocity:surface).
@@ -15522,6 +15540,7 @@ function ShipLandGuidance {
 
     // --- thrust direction -> facing (engine-out offset) ---
     local fwdCmd is rotatefromto(tAx, facing:forevector) * thrDirCmd.
+    if slTrimOn set fwdCmd to (thrDirCmd:normalized - slTrimVec):normalized.   // nose so that nose + measured trim = wanted thrust
     if TargetOLM and RadarAlt < 4*ShipHeight and not (LandSomewhereElse) and Vessel(TargetOLM):distance < 2000 and vAng(facing:forevector, up:vector) < 10 {
         if PadB set RollVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Nose:position).
         else set RollVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position - Nose:position).
