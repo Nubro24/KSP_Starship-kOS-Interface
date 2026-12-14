@@ -2208,10 +2208,10 @@ set slFlipTWRMax to 2.0.    // [-]    flip thrust-to-weight cap (x g): floor, au
 set slFlipBurnMarg to 0.1.  // [-]    no over-braking: the flip leaves at least the sink speed the burn can stop at ThrottleMin + this
 set slFlipThrRef to 0.6.     // [-]    throttle slFlipAlpha was tuned at
 set slFlipAeroA  to 0.3.     // [-]    share of slFlipAlpha that comes from the flaps, not the gimbal
-set slFlipTCorr  to 8.       // [s]    wanted burn time after the flip (to correct the position) ...
-set slFlipTCMin  to 6.       // [s]    ... at least this, even if it pushes past slFlipXLong
+set slFlipTCorr  to 8*Scale^0.4.       // [s]    wanted burn time after the flip (to correct the position) ...
+set slFlipTCMin  to 6*Scale^0.4.       // [s]    ... at least this, even if it pushes past slFlipXLong
 set slFlipXLong  to ShipHeight. // [m]   allowed drift past the tower after the flip (x + vx*slFlipTH)
-set slFlipTH     to 2.       // [s]    drift look-ahead after the flip (the burn needs about this to stop the push)
+set slFlipTH     to 2*Scale^0.5.       // [s]    drift look-ahead after the flip (the burn needs about this to stop the push)
 set slFlipKN     to 0.9.     // [-]    cross-flow normal force (share of the measured drag at flip start)
 set slFlipPlanDt to 0.25.    // [s]    replan period
 set slFlipDts    to 0.3.     // [s]    plan step
@@ -2221,7 +2221,7 @@ set slFlipCap    to 1.
 set slFlipNext   to 0.
 set slFlipEngF   to 0.
 set slFlipHDir   to v(1,0,0).
-set slFlipAlpha to 33.       // [deg/s²] usable pitch angular accel
+set slFlipAlpha to 33/Scale.       // [deg/s²] usable pitch angular accel
 set slFlipWMax  to 45.       // [deg/s] max flip rate
 set slFlipKw    to 0.12.     // [1/(deg/s)] rate-loop gain
 set slFlipKA    to 0.6.      // [-]    share of slFlipAlpha the braking curve plans with (margin for less pitch authority)
@@ -2229,13 +2229,32 @@ set slFlipLead  to 0.3.      // [s]    braking starts this much earlier (gimbal 
 set slFlipAdTau to 0.6.      // [s]    flip authority: measured pitch accel per unit pitch input, filter time ...
 set slFlipAdLo  to 0.7.      // [-]    ... used as this ...
 set slFlipAdHi  to 1.6.      // [-]    ... to this share of the slFlipAlpha model (Dec-14 log: ~27°/s² measured vs 20 planned)
-set slFlipPredMax  to 0.75.  // [s]    flip target: horizontal law looks ahead by the time the nose still needs (at most this) ... (1.5 + slHLag: target ran at ~18°/s when vx changed fast, Dec-14)
+set slFlipPredMax  to 0.7*Scale^0.5.  // [s]    flip target: horizontal law looks ahead by the time the nose still needs (at most this) ... 
 set slFlipPredWMin to 15.    // [deg/s] ... = remaining angle / max(closing rate, this)
-set slFlipTMax  to 8.        // [s]    hand over to SteeringManager after this flip time at the latest
+set slFlipTMax  to 8*Scale^0.4.        // [s]    hand over to SteeringManager after this flip time at the latest
 set slFlipSign  to 1.
+set slFlipE     to 0.        // [deg]  flip: remaining pitch angle (log)
+set slFlipEY    to 0.        // [deg]  flip: target out of the flip plane (log)
+set slQY        to 0.        // [deg/s] flip: filtered body yaw rate
+set slFlipARatio to 1.       // [-]    flip: measured / modelled pitch authority
+set slFlipQPrev  to 0.       // [deg/s] flip: body pitch rate of the last tick
+set slFlipUPrev  to 0.       // [-]    flip: pitch input of the last tick
+set slFlipTA     to 0.       // [s]    flip: time the nose still needs to reach the target (look-ahead of the horizontal law)
+set slFlipYawT  to 1*Scale^0.5.        // [s]    flip yaw hold: wanted rate = error / slFlipYawT ...
+set slFlipYawW  to 10.       // [deg/s] ... at most this
+set slFlipYawSign to 1.      // [-]    kOS: +yaw = nose toward starvector (flip it if the flip yaw runs away)
+set slFlipRollT   to 1.5*Scale^0.5.    // [s]    flip roll hold: wanted roll rate = roll error / slFlipRollT ... (Dec-14 logs: free roll drifted ~6°/s, 50° by the 8 s timeout -> pitch moved the nose sideways)
+set slFlipRollW   to 10.     // [deg/s] ... at most this
+set slFlipKr      to 0.1.    // [1/(deg/s)] roll rate-loop gain
+set slFlipRollSign to -1.    // [-]    kOS: +roll = roll right, starvector turns toward -topvector (flip it if the flip roll runs away: flipER grows)
+set slFlipStarRef to v(0,1,0). // [-]  flip: wanted starvector (perpendicular to the flip plane)
+set slLastStar    to v(0,1,0).
+set slQR          to 0.      // [deg/s] flip: filtered roll rate (+ = starvector toward topvector)
+set slFlipER      to 0.      // [deg]  flip: roll error (log)
+set slHVDes     to v(0,0,0). // [m/s]  horizontal speed the braking curve wants (log)
 set slHandAng   to 15.       // [deg]  hand-over to SteeringManager below this error ... (6° was never met: both Dec-14 flips chased the target into the 8 s timeout and handed over at ~50 m)
 set slHandRate  to 4.        // [deg/s] ... and below this rate (body rate or rate toward the target: Dec-14 the nose sat on a moving target at 0.9°/s body rate, chased it and timed out)
-set slLead      to 0.5.
+set slLead      to 0.5*Scale^0.5.
 set slDistTau   to 0.7.
 set slDistGainV to 0.5.
 set slDistGainH to 0.14.
@@ -2244,10 +2263,10 @@ set slTiltMin   to 16.
 set slTiltH     to 8.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
-set slHBrakeK  to 0.65.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
+set slHBrakeK  to 0.64.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
 set slHTauP    to 1.5*Scale^0.5.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
 set slHTauV    to 2.24*Scale^0.5. // [s]  ... speed error -> accel time constant 
-set slHLag     to 0.4*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in (Dec-14: 1.5 stopped short, 0.2 caught)
+set slHLag     to 0.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in
 set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
 set slHAwayRef to 10*Scale.      // [m²/s] blend: away share = clamp(hVel·hRel / slHAwayRef, 0..1) (continuous through vx = 0 and through the catch point)
 set slHLook    to 0.            // [s]  used look-ahead (log)
@@ -2294,25 +2313,6 @@ set slLogPhase  to "".
 set slLogLzLat  to 0.
 set slLogLzLng  to 0.
 set slLogAbort  to false.
-set slFlipE     to 0.        // [deg]  flip: remaining pitch angle (log)
-set slFlipEY    to 0.        // [deg]  flip: target out of the flip plane (log)
-set slQY        to 0.        // [deg/s] flip: filtered body yaw rate
-set slFlipARatio to 1.       // [-]    flip: measured / modelled pitch authority
-set slFlipQPrev  to 0.       // [deg/s] flip: body pitch rate of the last tick
-set slFlipUPrev  to 0.       // [-]    flip: pitch input of the last tick
-set slFlipTA     to 0.       // [s]    flip: time the nose still needs to reach the target (look-ahead of the horizontal law)
-set slFlipYawT  to 1.        // [s]    flip yaw hold: wanted rate = error / slFlipYawT ...
-set slFlipYawW  to 10.       // [deg/s] ... at most this
-set slFlipYawSign to 1.      // [-]    kOS: +yaw = nose toward starvector (flip it if the flip yaw runs away)
-set slFlipRollT   to 1.5.    // [s]    flip roll hold: wanted roll rate = roll error / slFlipRollT ... (Dec-14 logs: free roll drifted ~6°/s, 50° by the 8 s timeout -> pitch moved the nose sideways)
-set slFlipRollW   to 10.     // [deg/s] ... at most this
-set slFlipKr      to 0.1.    // [1/(deg/s)] roll rate-loop gain
-set slFlipRollSign to -1.    // [-]    kOS: +roll = roll right, starvector turns toward -topvector (flip it if the flip roll runs away: flipER grows)
-set slFlipStarRef to v(0,1,0). // [-]  flip: wanted starvector (perpendicular to the flip plane)
-set slLastStar    to v(0,1,0).
-set slQR          to 0.      // [deg/s] flip: filtered roll rate (+ = starvector toward topvector)
-set slFlipER      to 0.      // [deg]  flip: roll error (log)
-set slHVDes     to v(0,0,0). // [m/s]  horizontal speed the braking curve wants (log)
 
 
 // ---------- helpers ----------
