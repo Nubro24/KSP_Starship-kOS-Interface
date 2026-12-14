@@ -1796,13 +1796,13 @@ set reKPhiMax   to 1.2.
 set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for equilibrium glide
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
-set reD1Gap     to 1500.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 4200.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD1Gap     to 2000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
+set reD2        to 5000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
-set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm (Stock: 16.8-18.6 km)
-set reHEndGuessR to 23000.  // [m]    ... same on RSS (harness: 22.3-25.3 km)
+set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm
+set reHEndGuessR to 23000.  // [m]    ... same on RSS
 set reKHdg      to 0.75.    // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
-set reLngPerDeg to 10.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
+set reLngPerDeg to 5.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
 set reHdgOverMax to 13-Scale*8.      // [deg]  max rotation of the final line past the tower line
 // --- turn ---
 set reAoATurnMin to 52.     // [deg]  lowest AoA in TURN (TURN AoA range = reAoATurnMin .. reAoARetMax, set by the energy)
