@@ -1803,7 +1803,7 @@ set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the pl
 set reHEndGuessR to 23000.  // [m]    ... same on RSS
 set reKHdg      to 0.75.    // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
 set reLngPerDeg to 5.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
-set reHdgOverMax to 13-Scale*8.      // [deg]  max rotation of the final line past the tower line
+set reHdgOverMax to 6.      // [deg]  max rotation of the final line past the tower line 13-Scale*8
 // --- turn ---
 set reAoATurnMin to 52.     // [deg]  lowest AoA in TURN (TURN AoA range = reAoATurnMin .. reAoARetMax, set by the energy)
 set reKTrig     to 0.95.    // [-]    turn planned at sin(φ) = k·sin(φ_max)  (rest = reserve for the closed-loop bank)
@@ -2259,13 +2259,13 @@ set slDistTau   to 0.7.
 set slDistGainV to 0.5.
 set slDistGainH to 0.14.
 set slTiltMax   to 45.
-set slTiltMin   to 16.
-set slTiltH     to 8.        // [ShipHeights] damp start
+set slTiltMin   to 20.
+set slTiltH     to 6/Scale.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
 set slHBrakeK  to 0.64.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
 set slHTauP    to 1.5*Scale^0.5.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
-set slHTauV    to 2.24*Scale^0.5. // [s]  ... speed error -> accel time constant 
+set slHTauV    to 2.24*Scale^0.65. // [s]  ... speed error -> accel time constant 
 set slHLag     to 0.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in
 set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
 set slHAwayRef to 10*Scale.      // [m²/s] blend: away share = clamp(hVel·hRel / slHAwayRef, 0..1) (continuous through vx = 0 and through the catch point)
@@ -15191,7 +15191,7 @@ function ReGuidUpdate {
                         set SentTime to time:seconds.
                         set updateShipRot to time:seconds.
                         set curShipRot to ShipRot.
-                        when RadarAlt < 7 * ShipHeight and RadarAlt > 0.09 * ShipHeight then {
+                        when RadarAlt < 7 * ShipHeight and RadarAlt > 0.05 * ShipHeight then {
                             set angle to ClosingAngle().
                             if updateShipRot + 0.5 < time:seconds {
                                 set curShipRot to ShipRot.
@@ -15203,7 +15203,7 @@ function ReGuidUpdate {
                             }
                             if not ShipLanded preserve.
                         }
-                            when RadarAlt <  0.06 * ShipHeight then {
+                            when RadarAlt <  0.03 * ShipHeight then {
                                 set curShipRot to ShipRot.
                                 sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + ",12,24,false")).
                                 sendMessage(Vessel(TargetOLM), ("CloseArms")).
@@ -16157,17 +16157,17 @@ function LngLatError {
                 }
                 else {
                     if ShipSubType:contains("Block2") or ShipType:contains("Block2") or ShipType:contains("Block3") {
-                        if RadarAlt > 6500 set LngLatOffset to -145.
-                        else set LngLatOffset to -130 - vxcl(up:vector, velocity:surface):mag*0.8.
+                        if RadarAlt > 6500 set LngLatOffset to -150.
+                        else set LngLatOffset to -140 - vxcl(up:vector, velocity:surface):mag.
                     } else if ShipType:contains("Block1"){
-                        if RadarAlt > 6500 set LngLatOffset to -140.
-                        else set LngLatOffset to -120 - vxcl(up:vector, velocity:surface):mag*0.8.
+                        if RadarAlt > 6500 set LngLatOffset to -145.
+                        else set LngLatOffset to -140 - vxcl(up:vector, velocity:surface):mag*0.85.
                     } else if ShipType:contains("SN"){
-                        if RadarAlt > 6500 set LngLatOffset to -110.
-                        else set LngLatOffset to -90 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6500 set LngLatOffset to -111.
+                        else set LngLatOffset to -100 - vxcl(up:vector, velocity:surface):mag*0.7.
                     } else {
-                        if RadarAlt > 6500 set LngLatOffset to -80.
-                        else set LngLatOffset to -70 - vxcl(up:vector, velocity:surface):mag*0.8.
+                        if RadarAlt > 6500 set LngLatOffset to -140.
+                        else set LngLatOffset to -120 - vxcl(up:vector, velocity:surface):mag*0.9.
                     }
                     set LatOffset to 12.
                 }
@@ -17408,9 +17408,9 @@ function LandAtOLM {
         }
         else {
             if ShipType:contains("SN") 
-                set FlipAltitude to 630.
+                set FlipAltitude to 720.
             else if ShipSubType:contains("Block2") or ShipType:contains("Block2") or ShipType:contains("Block3") {
-                set FlipAltitude to 640.
+                set FlipAltitude to 770.
             } else if ShipType:contains("Block1") {
                 set FlipAltitude to 777.
             } else {

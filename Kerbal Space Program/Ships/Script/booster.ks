@@ -1044,15 +1044,15 @@ if bodyexists("Earth") {
         set LiftingPointToGridFinDist to 4.5.
         set LFBoosterFuelCutOff to 10000.
         if FAR {
-            set LngCtrlPID to PIDLOOP(0.35, 0.45, 0.27, -10, 10).
+            set LngCtrlPID to PIDLOOP(0.36, 0.45, 0.3, -10, 10).
         }
         else {
-            set LngCtrlPID to PIDLOOP(0.35, 0.3, 0.27, -10, 10).
+            set LngCtrlPID to PIDLOOP(0.36, 0.3, 0.3, -10, 10).
         }
         set BoosterGlideDistance to 2800. //2400 
         if BoosterSingleEngines set BoosterGlideDistance to BoosterGlideDistance * 1.07.
         if BoosterType:contains("Block3") set BoosterGlideDistance to 3000.
-        set BoosterGlideFactor to 1.05.
+        set BoosterGlideFactor to 1.15.
         set VelCancelFactor to 1.
         set LngCtrlPID:setpoint to 20. //24
         set LatCtrlPID to PIDLOOP(0.25, 0.2, 0.15, -5, 5).
@@ -1274,8 +1274,8 @@ set cgCorrGainA     to 0.3.
 set cgGateDecel     to 24.
 set cgTgoMin        to 2.
 set cgLead          to 1.24.
-set cgTauVz         to 1.2.
-set cgTauVh         to 3.2.
+set cgTauVz         to 1.3*Scale^0.3.
+set cgTauVh         to 3.3*Scale^0.3.
 set cgTauVhEnd      to 1.6.
 set cgTauVhRamp     to 7.
 set cgDLin          to 0.25*Scale.
@@ -1839,7 +1839,7 @@ function Boostback {
 
 
     if RandomFlip set targetAp to ship:apoapsis - 200*Scale.
-    else if BoosterType:contains("Block3") set targetAp to ship:apoapsis + 2400*Scale.
+    else if BoosterType:contains("Block3") set targetAp to ship:apoapsis + 3000*Scale^2.4.
     else set targetAp to ship:apoapsis + 800*(Scale^1.5).
 
 
@@ -3602,7 +3602,7 @@ FUNCTION SteeringCorrections {
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
-                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90).
+                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/Scale.
             }
             else if LandingBurnStarted set LatCtrlPID:setpoint to 0.
         } 
