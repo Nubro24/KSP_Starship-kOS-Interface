@@ -1355,7 +1355,7 @@ function cgLogHead {      // once per program run: settings line + column names
             + " | TauVz " + round(cgTauVz,2) + " | TauVh " + round(cgTauVh,2) + " | TauVhEnd " + cgTauVhEnd + " | TauVhRamp " + cgTauVhRamp + " | DLin " + round(cgDLin,2) + " | DzHold " + round(cgDzHold,2)
             + " | DistTau " + cgDistTau + " | DistGain " + cgDistGain + " | DistGainH " + cgDistGainH + " | TiltMin " + cgTiltMin + " | TiltMax " + cgTiltMax + " | EndHeight " + round(cgEndHeight,2)
             + " | HBrakeFrac " + cgHBrakeFrac + " | HLatchFrac " + cgHLatchFrac + " | HLead " + cgHLead + " | VGateDes " + round(cgVGateDes,1) + " | VGate " + round(cgVGate,1) + " | IgnExtra " + cgIgnExtra
-            + " | Vin " + round(cgVin,2) + " | DE " + round(cgDE,1) + " | Offset " + round(cgOffset:mag,2)
+            + " | DE " + round(cgDE,1) + " | Offset " + round(cgOffset:mag,2)
             + " | pitchts " + steeringManager:pitchts + " | yawts " + steeringManager:yawts + " | maxstop " + steeringManager:maxstoppingtime + " | ipu " + config:ipu) to cgLogFile.
         local headerText is "t".
         for logKey in cgLogKeys set headerText to headerText + "," + logKey.
@@ -3709,7 +3709,7 @@ FUNCTION SteeringCorrections {
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
-                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)*0.8/(Scale^0.5).
+                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/(Scale^0.5).
             }
             else if LandingBurnStarted set LatCtrlPID:setpoint to 0.
         } 
