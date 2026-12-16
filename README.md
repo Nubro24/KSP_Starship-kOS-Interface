@@ -130,6 +130,7 @@ User guide: [Wiki](https://github.com/Janus1992/KSP_Starship-kOS-Interface/wiki)
 >
 > ### By the editor (Nubro):
 > This work has mostly been done by Janus in the original script. My Edit mainly focuses on bringing back functionality, ~~while not rewriting the script~~ adding more features and improving guidance.
+> About 4k of the 24k lines of code are vibe coded with Claude (still took a lot of work on my end to make it work, so I wouldnt call it AI slop)
 
 
 #### If you want to support what I'm doing
