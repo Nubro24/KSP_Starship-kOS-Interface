@@ -1287,8 +1287,8 @@ set cgTiltMin       to 20.
 set cgEndHeight     to 4*Scale.
 set cgHBrakeFrac    to 0.75.
 set cgHLead         to 1.4.
+set cgLeadV         to 0.3.
 set cgHLatchFrac to 0.7.
-set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
 else set cgVGateDes to 69 * (Scale*0.65 - 0.04).
 set cgDistGainH     to 0.15.
@@ -1302,6 +1302,112 @@ set cgHG            to 0.
 set cgLastThrot     to 0.5.
 set cgGateFixed     to false.
 set cgBraking       to false.
+
+// catch log (written whenever there is a KSC connection, like the other logs; new file at every program run)
+set cgLogFile       to "0:/BoosterCatchLog.csv".
+set cgLogPeriod     to 0.2.     // [s]   row interval
+set cgLogLast       to 0.
+set cgLogT0         to -1.
+set cgLogValues     to lexicon().
+set cgLogKeys       to list(
+    "phase","alt","radar","hArms","dz","vzPred","vzAct","S","tgo",
+    "x","y","vx","vy","xPred","yPred","vxPred","vyPred","xLz","yLz",
+    "aMax","thrRaw","thr","aCmdX","aCmdY","aCmdZ","aThrX","aThrY","aThrZ",
+    "cmdTiltX","cmdTiltY","fwdTiltX","fwdTiltY","slewCut","angErr","rollErr",
+    "distX","distY","distZ","dragComp",
+    "A_hG","A_dzA","A_aPath","A_aMag","A_floor","A_tau","A_aHKX","A_aHKY","A_aCorrX","A_aCorrY","A_devBase","A_entryX","A_entryY",
+    "B_aReq","B_aDes","B_aZnet","B_brake","B_term","B_tauH","B_tauVh",
+    "B_D","B_vc","B_vPer","B_aNeed","B_aHf","B_hLatch","B_branch","B_vCr","B_vLatch","B_aAlong",
+    "B_aHDemX","B_aHDemY","B_hMax","B_tiltLim","B_clamp").
+set cgLogPhaseSeen  to "".
+set cgLogMidSeen    to false.
+set cgLogBrakeSeen  to false.
+set cgLogHLatchSeen to false.
+set cgLogTermSeen   to false.
+set cgLogAbortSeen  to false.
+set cgLogLzLat      to 0.
+set cgLogLzLng      to 0.
+
+function cgLogOk { return homeconnection:isconnected. }
+
+function cgLogAxes {      // [along, side]: along = -cgH (toward the tower = direction of a front approach), side = up x along
+    local upV is up:vector.
+    local axisAlong is v(0,0,0).
+    if (defined cgH) set axisAlong to vxcl(upV, -cgH).
+    if axisAlong:mag < 0.01 set axisAlong to vxcl(upV, -TheTowerHeadingVector).
+    if axisAlong:mag < 0.01 set axisAlong to north:vector.
+    set axisAlong to axisAlong:normalized.
+    return list(axisAlong, vcrs(upV, axisAlong):normalized).
+}
+
+function cgLogHead {      // once per program run: settings line + column names
+    if cgLogT0 < 0 {
+        set cgLogT0 to time:seconds.
+        if exists(cgLogFile) deletepath(cgLogFile).
+        local towerHeadingDeg is 0.
+        if (defined cgH) set towerHeadingDeg to round(mod(arctan2(vdot(cgH, vcrs(up:vector, north:vector)), vdot(cgH, north:vector)) + 360, 360), 1).
+        local towerHeadingName is "-".
+        if (defined TowerHeading) set towerHeadingName to TowerHeading.
+        LOG ("# BoosterCatch log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | BoosterHeight " + round(BoosterHeight,1) + " | MZHeight " + round(MZHeight,1)
+            + " | TargetOLM " + TargetOLM + " | PadB " + PadB + " | TowerHeading " + towerHeadingName + " (cgH " + towerHeadingDeg + " deg) | CatchVS " + CatchVS + " | Bl3LndProf " + Bl3LndProf
+            + " | ThrFloorA " + round(cgThrFloorA,3) + " | ThrLow " + cgThrLow + " | ThrB " + cgThrB + " | BrakeK " + cgBrakeK + " | ThrRate " + cgThrRate + " | Slew " + cgSlew + " | ThrMin " + cgThrMin + " | PhaseDrop " + cgPhaseDrop
+            + " | RetroUp " + cgRetroUp + " | RetroDev " + cgRetroDev + " | CorrGainA " + cgCorrGainA + " | GateDecel " + cgGateDecel + " | TgoMin " + cgTgoMin + " | Lead " + cgLead
+            + " | TauVz " + round(cgTauVz,2) + " | TauVh " + round(cgTauVh,2) + " | TauVhEnd " + cgTauVhEnd + " | TauVhRamp " + cgTauVhRamp + " | DLin " + round(cgDLin,2) + " | DzHold " + round(cgDzHold,2)
+            + " | DistTau " + cgDistTau + " | DistGain " + cgDistGain + " | DistGainH " + cgDistGainH + " | TiltMin " + cgTiltMin + " | TiltMax " + cgTiltMax + " | EndHeight " + round(cgEndHeight,2)
+            + " | HBrakeFrac " + cgHBrakeFrac + " | HLatchFrac " + cgHLatchFrac + " | HLead " + cgHLead + " | VGateDes " + round(cgVGateDes,1) + " | VGate " + round(cgVGate,1) + " | IgnExtra " + cgIgnExtra
+            + " | Vin " + round(cgVin,2) + " | DE " + round(cgDE,1) + " | Offset " + round(cgOffset:mag,2)
+            + " | pitchts " + steeringManager:pitchts + " | yawts " + steeringManager:yawts + " | maxstop " + steeringManager:maxstoppingtime + " | ipu " + config:ipu) to cgLogFile.
+        local headerText is "t".
+        for logKey in cgLogKeys set headerText to headerText + "," + logKey.
+        LOG headerText to cgLogFile.
+        set cgLogLzLat to landingzone:lat.  set cgLogLzLng to landingzone:lng.
+    }
+}
+
+function cgLogEv {        // event line
+    parameter logMessage.
+    if not cgLogOk() return.
+    cgLogHead().
+    LOG ("# " + round(time:seconds - cgLogT0, 2) + " " + logMessage) to cgLogFile.
+}
+
+function cgLogState {     // short state text for the events (actual state, target = guidance target)
+    local logAxes is cgLogAxes().
+    local relTarget is vxcl(up:vector, BoosterCore:position + BoosterHeight*0.4*up:vector - (landingzone:position + cgOffset)).
+    local velSurface is velocity:surface.
+    return "alt " + round(altitude) + " m, radar " + round(RadarAlt, 1) + " m, hArms " + round(cgHeightAboveArms(), 1) + " m, vz " + round(verticalspeed, 2) + " m/s, vx/vy " + round(vdot(velSurface, logAxes[0]), 2) + "/" + round(vdot(velSurface, logAxes[1]), 2)
+        + " m/s, x/y " + round(vdot(relTarget, logAxes[0]), 2) + "/" + round(vdot(relTarget, logAxes[1]), 2) + " m, thr " + round(throttle, 2).
+}
+
+function cgLogRow {       // one row, values collected in cgLogValues during the guidance step
+    cgLogHead().
+    local rowText is "" + round(time:seconds - cgLogT0, 2).
+    for logKey in cgLogKeys {
+        if cgLogValues:haskey(logKey) set rowText to rowText + "," + cgLogValues[logKey].
+        else set rowText to rowText + ",".
+    }
+    LOG rowText to cgLogFile.
+}
+
+function cgLogWatch {     // events: phase changes, latches, target moves, abort
+    if not cgLogOk() return.
+    if cgPhase <> cgLogPhaseSeen {
+        if cgLogPhaseSeen = "" cgLogEv("IGNITION / phase A: " + cgLogState() + ", aMax " + round(ship:availablethrust/max(ship:mass,0.001), 1) + " m/s², hG " + round(cgHG, 1) + " m, entry point " + round(cgDE, 1) + " m in front of the arms").
+        else cgLogEv("phase " + cgLogPhaseSeen + " -> " + cgPhase + ": " + cgLogState() + ", aMax " + round(ship:availablethrust/max(ship:mass,0.001), 1) + " m/s², tgo " + round(cgTgo, 2) + " s").
+        set cgLogPhaseSeen to cgPhase.
+    }
+    if MiddleEnginesShutdown and not cgLogMidSeen { set cgLogMidSeen to true. cgLogEv("middle engines shut down: " + cgLogState()). }
+    if cgBraking and not cgLogBrakeSeen { set cgLogBrakeSeen to true. cgLogEv("vertical brake latched: " + cgLogState() + ", tgo " + round(cgTgo, 2) + " s"). }
+    if (defined cgHBrakeL) { if cgHBrakeL and not cgLogHLatchSeen { set cgLogHLatchSeen to true. cgLogEv("horizontal brake latched: " + cgLogState() + ", tgo " + round(cgTgo, 2) + " s"). } }
+    if cgTerminal and not cgLogTermSeen { set cgLogTermSeen to true. cgLogEv("vertical hold (dz <= DzHold): " + cgLogState()). }
+    if abs(landingzone:lat - cgLogLzLat) > 1e-7 or abs(landingzone:lng - cgLogLzLng) > 1e-7 {
+        local logAxes is cgLogAxes().
+        local targetJump is vxcl(up:vector, landingzone:position - latlng(cgLogLzLat, cgLogLzLng):position).
+        cgLogEv("target moved by " + round(vdot(targetJump, logAxes[0]), 2) + " m along / " + round(vdot(targetJump, logAxes[1]), 2) + " m side: " + cgLogState()).
+        set cgLogLzLat to landingzone:lat.  set cgLogLzLng to landingzone:lng.
+    }
+    if (cAbort or LandSomewhereElse) and not cgLogAbortSeen { set cgLogAbortSeen to true. cgLogEv("abort/off-target (cAbort " + cAbort + ", LandSomewhereElse " + LandSomewhereElse + "): " + cgLogState()). }
+}
 
 //catchFuncs
 function cgToSurf {
@@ -1414,8 +1520,7 @@ function CatchGuidanceInit {
     set cgLastDir    to -velocity:surface:normalized.
     set CatchSteer   to lookDirUp(-velocity:surface, RollVector).
     set cgH          to vxcl(up:vector, TheTowerHeadingVector):normalized.
-    set cgVin        to 24*Scale^0.5.       
-    set cgDE         to cgVin*(cgEndHeight - cgFloor)/abs(CatchVS).
+    set cgDE         to 24*Scale^0.5.
     set cgActive     to true.
 }
 
@@ -3000,6 +3105,7 @@ function Boostback {
     if not offshoreDivert when cAbort then {
         set GoForCatch to false.
         set cgActive to false.
+        if cgLogT0 >= 0 cgLogEv("ABORT, guidance stopped: " + cgLogState()).
         if not BoosterLanded and (RadarAlt > 5 or PositionError:mag > 10) {
             HUDTEXT("Abort! Landing somewhere else..", 10, 2, 20, red, false).
             set abortTime to time:seconds.
@@ -3370,6 +3476,7 @@ function Boostback {
     }
 
     set cgActive to false.
+    if cgLogT0 >= 0 cgLogEv("guidance end (landing loop exit): " + cgLogState() + ", phase " + cgPhase + ", hover " + hover).
     set RollVector to facing:topvector.
     lock steering to lookDirUp(up:vector, RollVector).
     set minThrottle to 0.33/(Scale^0.7).
@@ -3602,7 +3709,7 @@ FUNCTION SteeringCorrections {
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
-                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)*0.6/(Scale^0.5).
+                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)*0.8/(Scale^0.5).
             }
             else if LandingBurnStarted set LatCtrlPID:setpoint to 0.
         } 
@@ -3696,18 +3803,53 @@ function CatchGuidance {
     //else local tgt  is landingzone:position + TgtOffset - TheTowerHeadingVector:normalized * 2*BoosterHeight.
     local rel  is vxcl(upV, pins - tgt) + upV*cgHeightAboveArms().
     local vel  is velocity:surface.
+    local logDue is cgLogOk() and now >= cgLogLast + cgLogPeriod.
+    local logAxisAlong is v(0,0,0).
+    local logAxisSide  is v(0,0,0).
+    if logDue {
+        set cgLogLast to now.
+        set cgLogValues to lexicon().
+        local logAxes is cgLogAxes().
+        set logAxisAlong to logAxes[0].
+        set logAxisSide  to logAxes[1].
+        local relLandingzone is vxcl(upV, pins - landingzone:position).
+        set cgLogValues["phase"] to cgPhase.
+        set cgLogValues["alt"]   to round(altitude, 1).
+        set cgLogValues["radar"] to round(RadarAlt, 2).
+        set cgLogValues["hArms"] to round(vdot(rel, upV), 2).
+        set cgLogValues["vzAct"] to round(vdot(vel, upV), 2).
+        set cgLogValues["x"]     to round(vdot(rel, logAxisAlong), 2).
+        set cgLogValues["y"]     to round(vdot(rel, logAxisSide), 2).
+        set cgLogValues["vx"]    to round(vdot(vel, logAxisAlong), 2).
+        set cgLogValues["vy"]    to round(vdot(vel, logAxisSide), 2).
+        set cgLogValues["xLz"]   to round(vdot(relLandingzone, logAxisAlong), 2).
+        set cgLogValues["yLz"]   to round(vdot(relLandingzone, logAxisSide), 2).
+        set cgLogValues["aMax"]  to round(aMax, 2).
+    }
     local aLast is cgFromSurf(cgLastAtot).
+    local relVertical is vdot(rel + vel*cgLeadV + aLast*(0.5*cgLeadV^2), upV).
+    local velVertical is vdot(vel + aLast*cgLeadV, upV).
     set rel to rel + vel*cgLead + aLast*(0.5*cgLead^2).
     set vel to vel + aLast*cgLead.
+    set rel to vxcl(upV, rel) + upV*relVertical.
+    set vel to vxcl(upV, vel) + upV*velVertical.
 
     local dz  is vdot(rel, upV) - cgHT.
     local vz  is vdot(vel, upV).
     local vTz is CatchVS.
     local rH  is vxcl(upV, rel).
     local vH  is vxcl(upV, vel).
-    local rT  is upV*cgHT.
-    local vT  is upV*vTz.
-
+    if logDue {
+        set cgLogValues["dz"]     to round(dz, 2).
+        set cgLogValues["vzPred"] to round(vz, 2).
+        set cgLogValues["xPred"]  to round(vdot(rH, logAxisAlong), 2).
+        set cgLogValues["yPred"]  to round(vdot(rH, logAxisSide), 2).
+        set cgLogValues["vxPred"] to round(vdot(vH, logAxisAlong), 2).
+        set cgLogValues["vyPred"] to round(vdot(vH, logAxisSide), 2).
+        set cgLogValues["distX"]     to round(vdot(dVec, logAxisAlong), 3).
+        set cgLogValues["distY"]     to round(vdot(dVec, logAxisSide), 3).
+        set cgLogValues["distZ"]     to round(vdot(dVec, upV), 3).
+    }
 
     local aThr is v(0,0,0).
 
@@ -3742,6 +3884,23 @@ function CatchGuidance {
         local aCorr is (aHK - vxcl(upV, aNom)) * cgCorrGainA.
         local dir   is cgLimitAngle(aNom + aCorr, base, cgRetroDev):normalized.
         set aThr to dir*aMag.
+        if logDue {
+            set cgLogValues["S"]         to round(-(vz + vTz), 2).
+            set cgLogValues["tgo"]       to round(cgTgo, 2).
+            set cgLogValues["A_hG"]      to round(hG, 1).
+            set cgLogValues["A_dzA"]     to round(dzA, 1).
+            set cgLogValues["A_aPath"]   to round(max(-99, min(99, aPath)), 2).
+            set cgLogValues["A_aMag"]    to round(aMag, 2).
+            set cgLogValues["A_floor"]   to choose 1 if useFloor else 0.
+            set cgLogValues["A_tau"]     to round(tau, 2).
+            set cgLogValues["A_aHKX"]    to round(vdot(aHK, logAxisAlong), 2).
+            set cgLogValues["A_aHKY"]    to round(vdot(aHK, logAxisSide), 2).
+            set cgLogValues["A_aCorrX"]  to round(vdot(aCorr, logAxisAlong), 2).
+            set cgLogValues["A_aCorrY"]  to round(vdot(aCorr, logAxisSide), 2).
+            set cgLogValues["A_devBase"] to round(vang(aNom + aCorr, base), 2).
+            set cgLogValues["A_entryX"]  to round(vdot(rH - cgH*cgDE, logAxisAlong), 2).
+            set cgLogValues["A_entryY"]  to round(vdot(rH - cgH*cgDE, logAxisSide), 2).
+        }
     } else {
         local S       is -(vz + vTz).
         local aDes    is cgThrB*aMax - gMag.
@@ -3779,28 +3938,65 @@ function CatchGuidance {
             if not cgHBrakeL and vc > 0 and aNeed >= cgHLatchFrac*aHf set cgHBrakeL to true.
 
             local aAlong is 0.
+            local logBranch is "".
             if D < cgDLin or vc <= 0 {
                 set aAlong to -vcP/tauP + (D/tauP - vc)/tauVh.
+                set logBranch to choose "FIN" if vc > 0 else "BACK".
             } else if cgHBrakeL {
-                set aAlong to -aNeed. 
+                set aAlong to -aNeed.
+                set logBranch to "BRK".
             } else {
                 local latchSpeed is sqrt(2*cgHLatchFrac*aHf*D).
                 local disc is (aHf*tauH)^2 - 2*aHf*D.
                 local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else latchSpeed.
                 set vCr to min(vCr, latchSpeed).
                 set aAlong to (vCr - vc)/tauVh.
+                set logBranch to "CRU".
+                if logDue {
+                    set cgLogValues["B_vCr"]    to round(vCr, 2).
+                    set cgLogValues["B_vLatch"] to round(latchSpeed, 2).
+                }
             }
             set aH to eT*aAlong - vPer/tauVh.
+            if logDue {
+                set cgLogValues["B_D"]      to round(D, 2).
+                set cgLogValues["B_vc"]     to round(vc, 2).
+                set cgLogValues["B_vPer"]   to round(vdot(vPer, logAxisSide), 2).
+                set cgLogValues["B_aNeed"]  to round(aNeed, 3).
+                set cgLogValues["B_branch"] to logBranch.
+                set cgLogValues["B_aAlong"] to round(aAlong, 3).
+            }
         } else {
             set aH to -vH/tauVh.
+            if logDue set cgLogValues["B_branch"] to "AT".
         }
-        set aH to aH + vH*(DragDecel/max(vel:mag, 1)).
+        local dragCompensation is vH*(DragDecel/max(vel:mag, 1)).
+        set aH to aH + dragCompensation.
 
         set aThr to upV*aZnet + aH + upV*gMag - dVec.
 
         local aZ  is min(max(vdot(aThr, upV), cgThrMin*aMax), aMax).
         local aH2 is vxcl(upV, aThr).
         local hMax is min(aZ*tan(tiltLim), sqrt(max(0, aMax^2 - aZ^2))).
+        if logDue {
+            set cgLogValues["S"]        to round(S, 2).
+            set cgLogValues["tgo"]      to round(cgTgo, 2).
+            set cgLogValues["dragComp"] to round(vdot(dragCompensation, logAxisAlong), 3).
+            set cgLogValues["B_aReq"]   to round(aReq, 3).
+            set cgLogValues["B_aDes"]   to round(aDes, 2).
+            set cgLogValues["B_aZnet"]  to round(aZnet, 3).
+            set cgLogValues["B_brake"]  to choose 1 if cgBraking else 0.
+            set cgLogValues["B_term"]   to choose 1 if cgTerminal else 0.
+            set cgLogValues["B_tauH"]   to round(tauH, 2).
+            set cgLogValues["B_tauVh"]  to round(tauVh, 2).
+            set cgLogValues["B_aHf"]    to round(aHf, 3).
+            set cgLogValues["B_hLatch"] to choose 1 if cgHBrakeL else 0.
+            set cgLogValues["B_aHDemX"] to round(vdot(aH2, logAxisAlong), 3).
+            set cgLogValues["B_aHDemY"] to round(vdot(aH2, logAxisSide), 3).
+            set cgLogValues["B_hMax"]   to round(hMax, 3).
+            set cgLogValues["B_tiltLim"] to round(tiltLim, 1).
+            set cgLogValues["B_clamp"]  to choose 1 if aH2:mag > hMax else 0.
+        }
         if aH2:mag > hMax set aH2 to aH2:normalized*hMax.
         set aThr to upV*aZ + aH2.
     }
@@ -3809,6 +4005,12 @@ function CatchGuidance {
     local dNew is aThr:normalized.
     local ang  is vang(cgLastDir, dNew).
     local step is cgSlew*dt.
+    if logDue {
+        set cgLogValues["aCmdX"]   to round(vdot(aThr, logAxisAlong), 3).
+        set cgLogValues["aCmdY"]   to round(vdot(aThr, logAxisSide), 3).
+        set cgLogValues["aCmdZ"]   to round(vdot(aThr, upV), 3).
+        set cgLogValues["slewCut"] to round(max(0, ang - step), 2).
+    }
     if ang > step and ang < 179 {
         local dLim is (cgLastDir*sin(ang - step) + dNew*sin(step))/sin(ang).
         set aThr to dLim:normalized * aThr:mag.
@@ -3817,6 +4019,7 @@ function CatchGuidance {
 
     // --- outputs ---
     set CatchThrot to min(1, max(cgThrMin, aThr:mag/aMax)).
+    local throttleRaw is CatchThrot.
     set CatchThrot to cgLastThrot + max(-cgThrRate*dt, min(cgThrRate*dt, CatchThrot - cgLastThrot)).
     set cgLastThrot to CatchThrot.
     set CatchSteer to lookDirUp(aThr, RollVector).
@@ -3824,6 +4027,23 @@ function CatchGuidance {
     local aThrExp is facing:forevector * CatchThrot * aMax.
     set cgLastThrAcc to cgToSurf(aThrExp).
     set cgLastAtot   to cgToSurf(aThrExp + upV*(-gMag) + dVec).
+
+    if logDue {
+        local forwardVector is facing:forevector.
+        set cgLogValues["thrRaw"]   to round(throttleRaw, 3).
+        set cgLogValues["thr"]      to round(CatchThrot, 3).
+        set cgLogValues["aThrX"]    to round(vdot(aThrExp, logAxisAlong), 3).
+        set cgLogValues["aThrY"]    to round(vdot(aThrExp, logAxisSide), 3).
+        set cgLogValues["aThrZ"]    to round(vdot(aThrExp, upV), 3).
+        set cgLogValues["cmdTiltX"] to round(arctan2(vdot(aThr, logAxisAlong), max(0.001, vdot(aThr, upV))), 2).
+        set cgLogValues["cmdTiltY"] to round(arctan2(vdot(aThr, logAxisSide), max(0.001, vdot(aThr, upV))), 2).
+        set cgLogValues["fwdTiltX"] to round(arctan2(vdot(forwardVector, logAxisAlong), max(0.001, vdot(forwardVector, upV))), 2).
+        set cgLogValues["fwdTiltY"] to round(arctan2(vdot(forwardVector, logAxisSide), max(0.001, vdot(forwardVector, upV))), 2).
+        set cgLogValues["angErr"]   to round(steeringManager:angleerror, 2).
+        set cgLogValues["rollErr"]  to round(steeringManager:rollerror, 2).
+        cgLogRow().
+    }
+    cgLogWatch().
 
     // == Debug ==
     //set cgDrawThr to vecDraw(BoosterCore:position+facing:forevector*BoosterHeight*0.5, aThr:normalized*BoosterHeight, green, "aThr " + cgPhase, 1, true, 0.2).
