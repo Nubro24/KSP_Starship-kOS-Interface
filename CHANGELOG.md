@@ -3,10 +3,15 @@
 - **Updated to SEP v3.3.2**
 - **Added Support for F3's Stage Zero (Pad B)**
 - Reworked Booster Return Calculations
-- **Reworked Ship & Booster Catch Guidance** (using Klumpp guidance law)
+- **Reworked Ship & Booster Catch Guidance**
+  - moving away from Vector based
+  - now using acceleration based geometry calculations
 - **Reworked the Reentry Guidance to use its own Aero Calculations**
   - Removed the Engine Gimbal during Reentry
-- Added Orbital Insertion Burn as a seperate Ignition
+  - moving away from Vector based
+  - now using acceleration based geometry calculations
+- Added Orbital Insertion Burn as a seperate Ignition (Option for direct to Orbit)
+- Removed Option for Hotstage-Ring-Seperation-Question before Launch
 - Improved Gimbal Module find-function for Cluster
 - Improved High Altitude FLight Test Ascent Guidance
 - Improved Tower Avoidance maneuver after Lift-Off

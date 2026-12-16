@@ -1274,8 +1274,8 @@ set cgCorrGainA     to 0.3.
 set cgGateDecel     to 24.
 set cgTgoMin        to 2.
 set cgLead          to 1.24.
-set cgTauVz         to 1.3*Scale^0.3.
-set cgTauVh         to 3.3*Scale^0.3.
+set cgTauVz         to 1.2/Scale^0.3.
+set cgTauVh         to 2.0/Scale^0.3.
 set cgTauVhEnd      to 1.6.
 set cgTauVhRamp     to 7.
 set cgDLin          to 0.25*Scale.
@@ -1285,13 +1285,13 @@ set cgDistGain      to 0.7.
 set cgTiltMax       to 32.
 set cgTiltMin       to 20.
 set cgEndHeight     to 4*Scale.
-set cgHBrakeFrac    to 0.6.
-set cgHLead         to 1.5.
+set cgHBrakeFrac    to 0.75.
+set cgHLead         to 1.4.
 set cgHLatchFrac to 0.7.
 set cgFloor         to -1.
 if Bl3LndProf set cgVGateDes  to 124 * Scale^0.5.
 else set cgVGateDes to 69 * (Scale*0.65 - 0.04).
-set cgDistGainH     to 0.05.
+set cgDistGainH     to 0.15.
 set cgActive        to false.
 set cgTgo           to 0.
 set cgPhase         to "A".
@@ -1839,7 +1839,7 @@ function Boostback {
 
 
     if RandomFlip set targetAp to ship:apoapsis - 200*Scale.
-    else if BoosterType:contains("Block3") set targetAp to ship:apoapsis + 3000*Scale^2.4.
+    else if BoosterType:contains("Block3") set targetAp to ship:apoapsis + 6000*Scale.
     else set targetAp to ship:apoapsis + 800*(Scale^1.5).
 
 
@@ -3602,7 +3602,7 @@ FUNCTION SteeringCorrections {
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
-                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/Scale.
+                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)*0.6/(Scale^0.5).
             }
             else if LandingBurnStarted set LatCtrlPID:setpoint to 0.
         } 

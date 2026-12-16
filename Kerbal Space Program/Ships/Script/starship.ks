@@ -144,6 +144,13 @@ if homeconnection:isconnected if exists("0:/settings.json") {
 
 if homeconnection:isconnected if exists("0:/settings.json") {
     set L to readjson("0:/settings.json").
+    if L:haskey("SBTO") {
+        set SBTO to L["SBTO"].
+    }
+} 
+
+if homeconnection:isconnected if exists("0:/settings.json") {
+    set L to readjson("0:/settings.json").
     if L:haskey("showTelemetry") {
         set showTelemetry to L["showTelemetry"].
     }
@@ -1780,7 +1787,7 @@ function ReRawSteerInit {
 // Per HOLD plan: one sim (S -> T -> G) + a second one every reNSlope plans (AoA slope) + a short turn-now sim every reCapEvery plans (capacity).
 //      Newton steps: AoA <- range at P2, reY1 <- lateral at the roll-out (slope 1), rePsiH <- roll-out at P1 (aim).
 // --- limits / vehicle ---
-set rePhiMaxP   to 26.      // [deg]  max bank in HOLD (path shaping only, no energy banks)
+set rePhiMaxP   to 28.      // [deg]  max bank in HOLD (path shaping only, no energy banks)
 set reYawMaxB   to 75.      // [deg]  max yaw (bank) command
 set rePhiMaxH   to 75.      // [deg]  max effective bank in TURN
 set reAoARetMax to 66.      // [deg]  max AoA at full bank (also the highest TURN AoA)
@@ -1797,12 +1804,12 @@ set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for 
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
 set reD1Gap     to 2000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 5000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD2        to 5000*(2.6-Scale).    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
 set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm
 set reHEndGuessR to 23000.  // [m]    ... same on RSS
-set reKHdg      to 0.75.    // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
-set reLngPerDeg to 5.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
+set reKHdg      to 0.8.    // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
+set reLngPerDeg to 4.      // [m/deg] P2 moves this much closer to the target per degree left to the bellyflop
 set reHdgOverMax to 6.      // [deg]  max rotation of the final line past the tower line 13-Scale*8
 // --- turn ---
 set reAoATurnMin to 52.     // [deg]  lowest AoA in TURN (TURN AoA range = reAoATurnMin .. reAoARetMax, set by the energy)
@@ -1869,6 +1876,8 @@ set reVTerm     to 330.     // [m/s]  below: terminal (bellyflop) mode
 set reDobMarginDeg to 3.    // [deg]  deorbit aims this far past the target
 set reTermLookMin to 300.  // [m]    bellyflop lateral: line following, look-ahead distance at least this
 set reTermLookT  to 15.    // [s]    ... and horizontal speed x this. Wanted track = final line + atan(-cross-track/look-ahead)
+set reTermLookK  to 0.5.  // [-]    ... but at most this x the distance to the aim point (gain rises toward the target)
+set reTermLookNear to 50. // [m]    ... and never below this (near the end)
 set reTermTrkT   to 8.     // [s]    bellyflop lateral: track error is removed with this time constant (lateral accel = v_h·track error/T)
 set reTermYawMax to 50.    // [deg]  bellyflop lateral: max lift bank (yaw) for lateral accel; cos(50°) = 64 % of the lift stays in the glide
 set reTermLiftTau to 2.    // [s]    bellyflop lateral: filter of the measured lift the yaw is computed from
@@ -1923,7 +1932,7 @@ function reLogHead {                                // once per program run: set
         set reLogT0 to time:seconds.
         if reLogClear and exists(reLogFile) deletepath(reLogFile).
         set reLogLast to 0.
-        LOG ("# ReGuid v11 log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | RSS tables " + RSS + " | kHdg " + reKHdg + " | D1Gap " + reD1Gap + " | D2 " + reD2 + " | BfRatio " + reBfRatio + " | LngPerDeg " + reLngPerDeg + " | HdgOverMax " + reHdgOverMax + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurnMin " + reAoATurnMin + " | AoARetMax " + reAoARetMax + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTrig " + reKTrig + " | KTurnL " + reKTurnL + " | HoldTh " + reHoldTh + " | KTCap " + reKTCap + " | CapEvery " + reCapEvery + " | RelaxRate " + reRelaxRate + " | ABandLo " + reABandLo + " | ABandHi " + reABandHi + " | KRelaxE " + reKRelaxE + " | KCap " + reKCap + " | KCapT " + reKCapT + " | PsiWin " + rePsiWin + " | LagMin " + reLagMin + " | Y1Init " + reY1Init + " | NSlope " + reNSlope + " | SimNMax " + reSimNMax + " | SimDtMax " + reSimDtMax + " | SimVKT " + reSimVKT + " | RAOffW " + reRAOffW + " | SpPeriod " + reSpPeriod + " | SpPeriodT " + reSpPeriodT + " | VTerm " + reVTerm + " | LMin " + reLMin + " | WarpMaxG " + reWarpMaxG + " | TermKR " + reTermKR + " | TermKN " + reTermKN + " | TermKTau " + reTermKTau + " | FinLMin " + reFinLMin + " | TermHGate " + reTermHGate + " | TermHBlend " + reTermHBlend + " | TermDA " + reTermDA + " | TermKRTau " + reTermKRTau + " | TermAoATau " + reTermAoATau + " | TermLookMin " + reTermLookMin + " | TermLookT " + reTermLookT + " | TermTrkT " + reTermTrkT + " | TermYawMax " + reTermYawMax + " | TermYMax " + reTermYMax + " | HEndGuess " + reHEndGuess + "/" + reHEndGuessR + " | TurnRateTau " + reTurnRateTau + " | KqMin " + rsKqMin + " | AlphaTuneR " + rsAlphaTuneR + " | KqMinR " + rsKqMinR + " | ipu " + config:ipu + " | warp " + kuniverse:timewarp:rate) to reLogFile.
+        LOG ("# ReGuid v11 log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | RSS tables " + RSS + " | kHdg " + reKHdg + " | D1Gap " + reD1Gap + " | D2 " + reD2 + " | BfRatio " + reBfRatio + " | LngPerDeg " + reLngPerDeg + " | HdgOverMax " + reHdgOverMax + " | AoAMinP " + reAoAMinP + " | AoAMaxP " + reAoAMaxP + " | AoATurnMin " + reAoATurnMin + " | AoARetMax " + reAoARetMax + " | PhiMaxP " + rePhiMaxP + " | PhiMaxH " + rePhiMaxH + " | KTrig " + reKTrig + " | KTurnL " + reKTurnL + " | HoldTh " + reHoldTh + " | KTCap " + reKTCap + " | CapEvery " + reCapEvery + " | RelaxRate " + reRelaxRate + " | ABandLo " + reABandLo + " | ABandHi " + reABandHi + " | KRelaxE " + reKRelaxE + " | KCap " + reKCap + " | KCapT " + reKCapT + " | PsiWin " + rePsiWin + " | LagMin " + reLagMin + " | Y1Init " + reY1Init + " | NSlope " + reNSlope + " | SimNMax " + reSimNMax + " | SimDtMax " + reSimDtMax + " | SimVKT " + reSimVKT + " | RAOffW " + reRAOffW + " | SpPeriod " + reSpPeriod + " | SpPeriodT " + reSpPeriodT + " | VTerm " + reVTerm + " | LMin " + reLMin + " | WarpMaxG " + reWarpMaxG + " | TermKR " + reTermKR + " | TermKN " + reTermKN + " | TermKTau " + reTermKTau + " | FinLMin " + reFinLMin + " | TermHGate " + reTermHGate + " | TermHBlend " + reTermHBlend + " | TermDA " + reTermDA + " | TermKRTau " + reTermKRTau + " | TermAoATau " + reTermAoATau + " | TermLookMin " + reTermLookMin + " | TermLookT " + reTermLookT + " | TermLookK/Near " + reTermLookK + "/" + reTermLookNear + " | TermTrkT " + reTermTrkT + " | TermYawMax " + reTermYawMax + " | TermYMax " + reTermYMax + " | HEndGuess " + reHEndGuess + "/" + reHEndGuessR + " | TurnRateTau " + reTurnRateTau + " | KqMin " + rsKqMin + " | AlphaTuneR " + rsAlphaTuneR + " | KqMinR " + rsKqMinR + " | ipu " + config:ipu + " | warp " + kuniverse:timewarp:rate) to reLogFile.
         LOG "t,mode,V,alt,vs,gam,dist,x,y,psi,aoaCmd,aoa,yaw,phiMeas,kPhi,lift,q_kPa,cn,eps,psiH,y1,nConv,capShort,yEnd,vS,psiS,xR,vR,rangeErr,slA,dPsiMax,relax,aH,aT,phFB,aF,simN,lngErr,latErr,lat,lng,dtUpd,mach,rA,rAOff,Nn,warp,hEnd,xH,kT,nPlan,rot,rsAlpha,rsKq,rsBfW,uPitch,wPitch,rsAlphaR,rsKqR,uRoll,wRoll,uYaw,rollCmd" to reLogFile.
     }
 }
@@ -2221,8 +2230,8 @@ set slFlipCap    to 1.
 set slFlipNext   to 0.
 set slFlipEngF   to 0.
 set slFlipHDir   to v(1,0,0).
-set slFlipAlpha to 33/Scale.       // [deg/s²] usable pitch angular accel
-set slFlipWMax  to 45.       // [deg/s] max flip rate
+set slFlipAlpha to 33.       // [deg/s²] usable pitch angular accel (not /Scale: RSS Dec-15 measured flipAR 1.28-1.34 with 33, i.e. ~32°/s² at 0.39 throttle; 33/Scale would sit on slFlipAdHi)
+set slFlipWMax  to 45*Scale^0.5.       // [deg/s] max flip rate
 set slFlipKw    to 0.12.     // [1/(deg/s)] rate-loop gain
 set slFlipKA    to 0.6.      // [-]    share of slFlipAlpha the braking curve plans with (margin for less pitch authority)
 set slFlipLead  to 0.3.      // [s]    braking starts this much earlier (gimbal / engine response lag; Dec-14 log: ~0.25 s. 0.8 braked the flip to 5°/s at 20° before the target, near vertical)
@@ -2255,6 +2264,7 @@ set slHVDes     to v(0,0,0). // [m/s]  horizontal speed the braking curve wants 
 set slHandAng   to 15.       // [deg]  hand-over to SteeringManager below this error ... (6° was never met: both Dec-14 flips chased the target into the 8 s timeout and handed over at ~50 m)
 set slHandRate  to 4.        // [deg/s] ... and below this rate (body rate or rate toward the target: Dec-14 the nose sat on a moving target at 0.9°/s body rate, chased it and timed out)
 set slLead      to 0.5*Scale^0.5.
+set slLeadVK    to 0.1.      // [-]    vertical lead at most this share of the vertical time constant (max(tgo, slTermTauV))
 set slDistTau   to 0.7.
 set slDistGainV to 0.5.
 set slDistGainH to 0.14.
@@ -2263,9 +2273,9 @@ set slTiltMin   to 20.
 set slTiltH     to 6/Scale.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
-set slHBrakeK  to 0.64.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
-set slHTauP    to 1.5*Scale^0.5.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
-set slHTauV    to 2.24*Scale^0.65. // [s]  ... speed error -> accel time constant 
+set slHBrakeK  to 0.64*Scale^0.4.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
+set slHTauP    to 1.5*Scale^0.45.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
+set slHTauV    to 2.24*Scale^0.45. // [s]  ... speed error -> accel time constant 
 set slHLag     to 0.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in
 set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
 set slHAwayRef to 10*Scale.      // [m²/s] blend: away share = clamp(hVel·hRel / slHAwayRef, 0..1) (continuous through vx = 0 and through the catch point)
@@ -2278,7 +2288,7 @@ set slTAxOff   to 0.            // [deg] geometric thrust-axis offset (log)
 set slDropOk   to true.     // [-]   1st engine shutdown allowed: two engines can still stop the sink in the height left (FLIP: never)
 set slTermTauV to 2.4.
 set slHoldR    to 2*Scale.   // [m]   TERM: hold the height above the arms while the catch point is farther than this ...
-set slHoldTMax to 4.         // [s]   ... for at most this long (also keeps the 2nd engine on while holding)
+set slHoldTMax to 4*Scale^0.3.         // [s]   ... for at most this long (also keeps the 2nd engine on while holding)
 set slHolding  to false.
 set slHoldTime to 0.
 set slThrRate  to 2.    // [1/s] max throttle change per second
@@ -3387,25 +3397,25 @@ set AutoMode:onclick to {
 }.
 
 
-local HSRSetting is FlightSettingsLayout:addbutton(" HSR Question before launch").
-    set HSRSetting:style:fontsize to 16.
-    set HSRSetting:style:margin:left to 24.
-    set HSRSetting:style:margin:top to 24.
-    set HSRSetting:style:margin:right to 16.
-    set HSRSetting:style:height to 24.
-local HSRSettingLabel is FlightSettingsLayout:addlabel().
-    set HSRSettingLabel:style:fontsize to 12.
-    set HSRSettingLabel:style:margin:left to 24.
-    set HSRSettingLabel:style:margin:top to 5.
-    set HSRSettingLabel:style:margin:right to 8.
-    set HSRSettingLabel:style:height to 18.
-    if HSRJetQuest set HSRSettingLabel:text to "Currently On".
-    else set HSRSettingLabel:text to "Currently Off".
-set HSRSetting:onclick to {
-    set HSRJetQuest to not HSRJetQuest.
-    SaveToSettings("HSRJetQuest", HSRJetQuest).
-    if HSRJetQuest set HSRSettingLabel:text to "Currently On".
-    else set HSRSettingLabel:text to "Currently Off".
+local SBTOSetting is FlightSettingsLayout:addbutton(" Single Burn To Orbit").
+    set SBTOSetting:style:fontsize to 16.
+    set SBTOSetting:style:margin:left to 24.
+    set SBTOSetting:style:margin:top to 24.
+    set SBTOSetting:style:margin:right to 16.
+    set SBTOSetting:style:height to 24.
+local SBTOSettingLabel is FlightSettingsLayout:addlabel().
+    set SBTOSettingLabel:style:fontsize to 12.
+    set SBTOSettingLabel:style:margin:left to 24.
+    set SBTOSettingLabel:style:margin:top to 5.
+    set SBTOSettingLabel:style:margin:right to 8.
+    set SBTOSettingLabel:style:height to 18.
+    if SBTO set SBTOSettingLabel:text to "Currently On".
+    else set SBTOSettingLabel:text to "Currently Off".
+set SBTOSetting:onclick to {
+    set SBTO to not SBTO.
+    SaveToSettings("SBTO", SBTO).
+    if SBTO set SBTOSettingLabel:text to "Currently On".
+    else set SBTOSettingLabel:text to "Currently Off".
 }.
 
 local MissionNamer is FlightSettingsLayout:addtextfield().
@@ -9055,7 +9065,7 @@ if addons:tr:available and not startup {
             Launch().
         }
     }
-    if InsertionPlanned and periapsis < apoapsis*0.9 or (ship:status = "FLYING" or ship:status = "SUB_ORBITAL") and periapsis < body:atm:height and eta:apoapsis < eta:periapsis and not deorbited
+    if InsertionPlanned and periapsis < apoapsis*0.9 and apoapsis > body:atm:height and not ship:status = "PRE_LAUNCH" and not ship:status = "LANDED" or (ship:status = "FLYING" or ship:status = "SUB_ORBITAL") and periapsis < body:atm:height and eta:apoapsis < eta:periapsis and not deorbited
             InsertionBurn().
     else if InsertionPlanned and periapsis > body:atm:height set InsertionPlanned to false.
     if ship:status = "FLYING" and eta:periapsis < eta:apoapsis and alt:radar > 1000 or ship:status = "SUB_ORBITAL" and eta:periapsis < eta:apoapsis and alt:radar > 1000 {
@@ -10485,12 +10495,16 @@ function LaunchThrottle {
                     }
                 }
             }
-            else if periapsis < altitude - OrbitPrecision and SBTO {
+            else if periapsis < TargetAp - OrbitPrecision and periapsis < altitude - OrbitPrecision and SBTO {
                 set thr to 0.33.
             }
             else {
                 set thr to 0.
                 if (periapsis > body:atm:height and SBTO) or (periapsis > -3000*Scale and not SBTO) {
+                    set BurnComplete to true.
+                }
+                else {
+                    set SBTO to false.
                     set BurnComplete to true.
                 }
             }
@@ -14439,7 +14453,8 @@ function ReTermUpdate {
     local cDir is vcrs(vel, L0):normalized.                          // lateral command direction (same convention as path mode)
     local cDirH is vxcl(upV, cDir).
     local aRollMax is gT*tan(reRollMaxT).
-    local lookDist is max(reTermLookMin, reVh*reTermLookT).          // [m]
+    // look-ahead: lateral loop y'' = -Vh/(L*T)*y - y'/T  ->  position gain grows when L shrinks with the distance to go
+    local lookDist is max(reTermLookNear, min(max(reTermLookMin, reVh*reTermLookT), reTermLookK*sqrt(sAim^2 + yE^2))).   // [m]
     local trkWant  is (e1 - e2*(yE/lookDist)):normalized.             // wanted ground track: atan(-yE/lookDist) off the final line
     local trkErr   is vang(vh, trkWant).                              // [deg]
     local turnSign is 1.
@@ -15139,8 +15154,8 @@ function ReGuidUpdate {
                     }
                     else {
                         if (ShipType:contains("Block3")) and not AFTONLY {
-                            if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 8.1.
-                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 10.3.
+                            if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 10.1.
+                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 12.0.
                         }
                         else if (ShipType:contains("Block2")) and not AFTONLY {
                             if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 10.1.
@@ -15455,8 +15470,11 @@ function ShipLandGuidance {
     local rel is vxcl(upV, slRefPoint() - tgt) + upV*slHeightAboveArms().
     local vel is velocity:surface.
     local aLast is slFromSurf(slLastAtot).
-    set rel to rel + vel*slLead + aLast*(0.5*slLead^2).
-    set vel to vel + aLast*slLead.
+    // vertical lead is capped: it feeds the last command back (aLast) with a gain of about 6*lead/tau + 6*(lead/tau)^2 per tick,
+    // above 1 the vertical command flips sign every tick (Dec-15: TERM aCmdZ alternated +10/-4 on RSS, lead 0.63 s at tau 2.4 s)
+    local leadV is min(slLead, slLeadVK*max(slTgo, slTermTauV)).
+    set rel to rel + vxcl(upV, vel*slLead + aLast*(0.5*slLead^2)) + upV*vdot(upV, vel*leadV + aLast*(0.5*leadV^2)).
+    set vel to vel + vxcl(upV, aLast)*slLead + upV*vdot(upV, aLast)*leadV.
 
     set slHolding to false.
     if slTerminal {
