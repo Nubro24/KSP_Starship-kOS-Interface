@@ -687,17 +687,17 @@ set SNStart to 41.  // Defines the first Serial Number when multiple ships are f
 set MaxTilt to 3.5.  // Defines maximum allowed slope for the Landing Zone Search Function
 set maxstabengage to 0.  // Defines max closing of the stabilizers after landing.
 set CPUSPEED to 1600.  // Defines cpu speed in lines per second.
-set FWDFlapDefault to 55.
-set AFTFlapDefault to 66.
+set FWDFlapDefault to 60/(Scale^0.2).
+set AFTFlapDefault to 64*(Scale^0.2).
 when partsfound then {
     if FNBship {
-        set FWDFlapDefault to 55.
+        set FWDFlapDefault to 60/(Scale^0.2).
         set AFTFlapDefault to 65.
     } else if ShipType:contains("Block1")  {
-        set FWDFlapDefault to 55.
+        set FWDFlapDefault to 60/(Scale^0.2).
         set AFTFlapDefault to 66.
     } else if ShipType:contains("Block2") {
-        set FWDFlapDefault to 55.
+        set FWDFlapDefault to 60/(Scale^0.2).
         set AFTFlapDefault to 66.
     }
 }
@@ -1804,7 +1804,7 @@ set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for 
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
 set reD1Gap     to 2000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 5000*(2.6-Scale).    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD2        to 8000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
 set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm
 set reHEndGuessR to 23000.  // [m]    ... same on RSS
@@ -2220,7 +2220,7 @@ set slFlipAeroA  to 0.3.     // [-]    share of slFlipAlpha that comes from the 
 set slFlipTCorr  to 8*Scale^0.4.       // [s]    wanted burn time after the flip (to correct the position) ...
 set slFlipTCMin  to 6*Scale^0.4.       // [s]    ... at least this, even if it pushes past slFlipXLong
 set slFlipXLong  to ShipHeight. // [m]   allowed drift past the tower after the flip (x + vx*slFlipTH)
-set slFlipTH     to 2*Scale^0.5.       // [s]    drift look-ahead after the flip (the burn needs about this to stop the push)
+set slFlipTH     to 2.4*Scale^0.5.       // [s]    drift look-ahead after the flip (the burn needs about this to stop the push)
 set slFlipKN     to 0.9.     // [-]    cross-flow normal force (share of the measured drag at flip start)
 set slFlipPlanDt to 0.25.    // [s]    replan period
 set slFlipDts    to 0.3.     // [s]    plan step
@@ -2231,7 +2231,7 @@ set slFlipNext   to 0.
 set slFlipEngF   to 0.
 set slFlipHDir   to v(1,0,0).
 set slFlipAlpha to 33.       // [deg/s²] usable pitch angular accel (not /Scale: RSS Dec-15 measured flipAR 1.28-1.34 with 33, i.e. ~32°/s² at 0.39 throttle; 33/Scale would sit on slFlipAdHi)
-set slFlipWMax  to 45*Scale^0.5.       // [deg/s] max flip rate
+set slFlipWMax  to 45*Scale^0.65.       // [deg/s] max flip rate
 set slFlipKw    to 0.12.     // [1/(deg/s)] rate-loop gain
 set slFlipKA    to 0.6.      // [-]    share of slFlipAlpha the braking curve plans with (margin for less pitch authority)
 set slFlipLead  to 0.3.      // [s]    braking starts this much earlier (gimbal / engine response lag; Dec-14 log: ~0.25 s. 0.8 braked the flip to 5°/s at 20° before the target, near vertical)
@@ -2274,8 +2274,8 @@ set slTiltH     to 6/Scale.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
 set slHBrakeK  to 0.64*Scale^0.4.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
-set slHTauP    to 1.5*Scale^0.45.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
-set slHTauV    to 2.24*Scale^0.45. // [s]  ... speed error -> accel time constant 
+set slHTauP    to 1.9*Scale^0.45.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
+set slHTauV    to 2.2*Scale^0.45. // [s]  ... speed error -> accel time constant 
 set slHLag     to 0.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in
 set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
 set slHAwayRef to 10*Scale.      // [m²/s] blend: away share = clamp(hVel·hRel / slHAwayRef, 0..1) (continuous through vx = 0 and through the catch point)
@@ -7912,6 +7912,9 @@ set landbutton:ontoggle to {
         ShowButtons(0).
         ShipsInOrbit().
         Droppriority().
+        for eng in SLEngines {
+            if eng:hassuffix("activate") if eng:getmodule("ModuleSEPRaptor"):hasaction("disable actuate out") eng:getmodule("ModuleSEPRaptor"):doaction("disable actuate out", true).
+        }
         set message1:style:textcolor to white.
         set message2:style:textcolor to white.
         set message3:style:textcolor to white.
@@ -13640,7 +13643,9 @@ function ReEntryAndLand {
         set Bellyflop to false.
         set LandingFlipStart to time:seconds.
         set logAndUpdateTimer to time:seconds.
-
+        for eng in SLEngines {
+            if eng:hassuffix("activate") if eng:getmodule("ModuleSEPRaptor"):hasaction("disable actuate out") eng:getmodule("ModuleSEPRaptor"):doaction("disable actuate out", true).
+        }
         set addons:tr:descentmodes to list(true, true, true, true).
         set addons:tr:descentgrades to list(false, false, false, false).
         LogToFile("Re-Entry & Landing Program Started").
@@ -13698,8 +13703,8 @@ function ReEntryAndLand {
         if airspeed < 300 and currentAoA > 74 set Bellyflop to true.
         else set Bellyflop to false.
         when Bellyflop then {
-            set FWDFlapDefault to 56.
-            set AFTFlapDefault to 60.
+            set FWDFlapDefault to 60/(Scale^0.2).
+            set AFTFlapDefault to 60*(Scale^0.2).
             setflaps(FWDFlapDefault, AFTFlapDefault, 1, 35).
         }
         if AFTONLY set AFTFlapDefault to 65.
@@ -15956,8 +15961,8 @@ function LandingVector {
             SteeringManager:RESETTODEFAULT().
             ALflap:getmodule("ModuleSEPControlSurface"):DoAction("activate yaw control", true).
             ARflap:getmodule("ModuleSEPControlSurface"):DoAction("activate yaw control", true).
-            set FWDFlapDefault to 60.
-            set AFTFlapDefault to 60.
+            set FWDFlapDefault to 60/(Scale^0.2).
+            set AFTFlapDefault to 60*(Scale^0.2).
             set FlapsYawEngaged to true.
             if ShipType:contains("Block1") and not ShipType:contains("EXP") 
                 HeaderTank:getmodule("ModuleRCSFX"):SetField("thrust limiter", 100).
