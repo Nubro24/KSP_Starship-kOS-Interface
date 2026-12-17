@@ -16397,17 +16397,17 @@ function LngLatError {
             if TargetOLM {
                 if STOCK {
                     if ShipSubType:contains("Block2") or ShipType:contains("Block2") or ShipType:contains("Block3") {
-                        if RadarAlt > 6500 set LngLatOffset to -32.
-                        else set LngLatOffset to -24 - vxcl(up:vector, velocity:surface):mag*0.5.
+                        if RadarAlt > 6500 set LngLatOffset to -42.
+                        else set LngLatOffset to -32 - vxcl(up:vector, velocity:surface):mag*0.75.
                     } else if ShipType:contains("Block1"){
-                        if RadarAlt > 6000 set LngLatOffset to -26.
-                        else set LngLatOffset to -20 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6000 set LngLatOffset to -37.
+                        else set LngLatOffset to -28 - vxcl(up:vector, velocity:surface):mag*0.75.
                     } else if ShipType:contains("SN"){
                         if RadarAlt > 6000 set LngLatOffset to -38.
-                        else set LngLatOffset to -32 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        else set LngLatOffset to -32 - vxcl(up:vector, velocity:surface):mag*0.75.
                     } else {
-                        if RadarAlt > 6500 set LngLatOffset to -28.
-                        else set LngLatOffset to -22 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6500 set LngLatOffset to -36.
+                        else set LngLatOffset to -26 - vxcl(up:vector, velocity:surface):mag*0.75.
                     }
                     set LatOffset to 5.
                 }
