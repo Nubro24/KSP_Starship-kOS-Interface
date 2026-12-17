@@ -1804,7 +1804,7 @@ set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for 
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
 set reD1Gap     to 2000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 8000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD2        to 8000*(Scale^0.1).    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
 set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm
 set reHEndGuessR to 23000.  // [m]    ... same on RSS
@@ -2274,8 +2274,11 @@ set slTiltH     to 6/Scale.        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
 set slHBrakeK  to 0.64*Scale^0.4.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
-set slHTauP    to 1.9*Scale^0.45.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
-set slHTauV    to 2.2*Scale^0.45. // [s]  ... speed error -> accel time constant 
+set slHTauP    to 1.9*Scale^0.42.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
+set slHTauV    to 2.2*Scale^0.2. // [s]  ... speed error -> accel time constant ...
+set slHTauVK   to 0.5.          // [-]  ... but at most this share of the burn time left (tgo): the horizontal finishes with the vertical ...
+set slHTauVMin to 1.4*Scale^0.2. // [s]  ... and not below this (attitude lag near the arms ~1 s; also used while holding over the arms, tgo <= 0)
+set slHTauVUse to slHTauV.      // [s]  used speed time constant (log)
 set slHLag     to 0.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in
 set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
 set slHAwayRef to 10*Scale.      // [m²/s] blend: away share = clamp(hVel·hRel / slHAwayRef, 0..1) (continuous through vx = 0 and through the catch point)
@@ -2419,9 +2422,9 @@ function slLogHead {
         if reLogClear and exists(slLogFile) deletepath(slLogFile).
         LOG ("# LandBurn log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | ShipHeight " + round(ShipHeight,1) + " | MZHeight " + round(MZHeight,1) + " | TargetOLM " + TargetOLM + " | CatchVS " + CatchVS + " | ThrottleMin " + ThrottleMin
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
-            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
+            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " (K " + slHTauVK + ", min " + round(slHTauVMin,2) + ")" + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
             + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
-        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY" to slLogFile.
+        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY,tauV" to slLogFile.
     }
 }
 
@@ -2486,7 +2489,7 @@ function slLogRow {                                 // one row every slLogPeriod
         + "," + round(vdot(slThrActual, topV), 2) + "," + round(vdot(slThrActual, starV), 2) + "," + round(gimbP, 2) + "," + round(gimbY, 2) + "," + slGimbSign + "," + round(slGimbCorr, 3)
         + "," + round(slFlipE, 1) + "," + round(slW, 2) + "," + round(slQ, 2) + "," + round(ship:control:pitch, 3) + "," + round(errP, 2) + "," + round(errY, 2) + "," + round(errR, 2)
         + "," + round(logLngErr, 1) + "," + round(logLatErr, 1) + "," + LandSomewhereElse + "," + cAbort
-        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2) + "," + round(slTAxOff, 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e1)))), 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e2)))), 2)) to slLogFile.
+        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2) + "," + round(slTAxOff, 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e1)))), 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e2)))), 2) + "," + round(slHTauVUse, 2)) to slLogFile.
 }
 
 function slLogWatch {                               // events: phase changes, target moves, abort
@@ -15445,7 +15448,7 @@ function ShipLandGuidance {
     local tAx  is slThrustAxis().
     set slThrActual to slThrustActual().
     set slTAxOff to vang(tAx, facing:forevector).
-    // engine out: the off-centre thrust needs a steady gimbal trim (Dec-14, 2 SL: thrust 2.7° behind the nose, geometric axis only ~1-1.5°) -> measure it
+    // engine out: the off-centre thrust needs a steady gimbal trim
     local trimEngOn is 0.
     for trimEng in SLEngines { if trimEng:hassuffix("thrust") { if trimEng:thrust > 0.1 set trimEngOn to trimEngOn + 1. } }
     if slTrimMax > 0 and slGimbModel and slPhase <> "FLIP" and trimEngOn > 0 and trimEngOn < SLEngines:length and slThrActual:mag > 0.1 {
@@ -15476,7 +15479,7 @@ function ShipLandGuidance {
     local vel is velocity:surface.
     local aLast is slFromSurf(slLastAtot).
     // vertical lead is capped: it feeds the last command back (aLast) with a gain of about 6*lead/tau + 6*(lead/tau)^2 per tick,
-    // above 1 the vertical command flips sign every tick (Dec-15: TERM aCmdZ alternated +10/-4 on RSS, lead 0.63 s at tau 2.4 s)
+    // above 1 the vertical command flips sign every tick
     local leadV is min(slLead, slLeadVK*max(slTgo, slTermTauV)).
     set rel to rel + vxcl(upV, vel*slLead + aLast*(0.5*slLead^2)) + upV*vdot(upV, vel*leadV + aLast*(0.5*leadV^2)).
     set vel to vel + vxcl(upV, aLast)*slLead + upV*vdot(upV, aLast)*leadV.
@@ -15528,7 +15531,9 @@ function ShipLandGuidance {
     local hBrk  is slHBrakeK*gMag*tan(slTiltMin).
     set slHVDes to v(0,0,0).
     if hPred:mag > 0.001 set slHVDes to -hPred:normalized*min(sqrt(2*hBrk*hPred:mag), hPred:mag/slHTauP).
-    local aCmd is upV*vdot(aV, upV) + (slHVDes - hVel)/slHTauV.
+    // speed loop tightens as the burn runs out 
+    set slHTauVUse to max(slHTauVMin, min(slHTauV, slHTauVK*max(0, slTgo))).
+    local aCmd is upV*vdot(aV, upV) + (slHVDes - hVel)/slHTauVUse.
     local aThr is aCmd + upV*gMag - dVec.
     // 1st engine shutdown (3 -> 2) only if two engines can still stop the sink: 2/3·aMax·(1 - margin) - g > 1.3·S²/(2·dz)
     set slDropOk to slPhase <> "FLIP" and aMax*2/3*(1 - slThrMargin) - gMag > 1.2*max(0, S)^2/(2*max(dz, 1)).
@@ -16180,17 +16185,17 @@ function LngLatError {
                 }
                 else {
                     if ShipSubType:contains("Block2") or ShipType:contains("Block2") or ShipType:contains("Block3") {
-                        if RadarAlt > 6500 set LngLatOffset to -150.
-                        else set LngLatOffset to -140 - vxcl(up:vector, velocity:surface):mag.
+                        if RadarAlt > 6500 set LngLatOffset to -200.
+                        else set LngLatOffset to -185 - vxcl(up:vector, velocity:surface):mag.
                     } else if ShipType:contains("Block1"){
-                        if RadarAlt > 6500 set LngLatOffset to -145.
-                        else set LngLatOffset to -140 - vxcl(up:vector, velocity:surface):mag*0.85.
+                        if RadarAlt > 6500 set LngLatOffset to -195.
+                        else set LngLatOffset to -180 - vxcl(up:vector, velocity:surface):mag*0.85.
                     } else if ShipType:contains("SN"){
-                        if RadarAlt > 6500 set LngLatOffset to -111.
-                        else set LngLatOffset to -100 - vxcl(up:vector, velocity:surface):mag*0.7.
+                        if RadarAlt > 6500 set LngLatOffset to -170.
+                        else set LngLatOffset to -160 - vxcl(up:vector, velocity:surface):mag*0.8.
                     } else {
-                        if RadarAlt > 6500 set LngLatOffset to -140.
-                        else set LngLatOffset to -120 - vxcl(up:vector, velocity:surface):mag*0.9.
+                        if RadarAlt > 6500 set LngLatOffset to -200.
+                        else set LngLatOffset to -180 - vxcl(up:vector, velocity:surface):mag*0.9.
                     }
                     set LatOffset to 12.
                 }
