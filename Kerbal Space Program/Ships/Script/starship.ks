@@ -2306,6 +2306,9 @@ set slGoPast   to 2*Scale.   // [m]    GO aims the stop of the vertical ship thi
 set slGoAMin   to 0.3.       // [m/s²] GO only if the held tilt gives at least this along the line to the target (else BRK right away)
 set slBrkW     to 8.         // [deg/s] planned tilt-over from the held tilt to the braking tilt (slew cap only for that, when GO ends at the aim point)
 set slBrkWLag  to 15.        // [deg/s] BRK curve: how fast the NOSE turns to the braking tilt (Dec-17 Stock: 13-16°/s measured, the command ran ~18°/s)
+set slBrkKick  to 5.         // [deg]  the gimbal tilts the thrust this much further into braking while it starts the nose back up (Dec-17 Stock: +7° for ~0.8 s)
+set slBrkUnwK  to 1.         // [-]    unwind as soon as closing speed <= this × the speed the way back to vertical still takes off
+set slBrkUnw   to false.     // unwinding: no more braking along the line (log)
 set slBrkTDelay to 0.5.      // [s]    nose starts turning this long after the command (Dec-17 Stock: 0.5 s; whole -25° -> +10° took 3.1 s, planned 1.1 s)
 set slBrkSlow  to false.     // the slow tilt-over is running
 set slBrkWRet  to 6.         // [deg/s] back to vertical at the end of the brake (the decel ramps aB -> 0 meanwhile)
@@ -2508,7 +2511,7 @@ function slLogHead {
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
             + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " (K " + slHTauVK + ", min " + round(slHTauVMin,2) + ")" + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
             + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
-        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY,tauV,ffX,ffY,arms,hPh,goErr,brkLag,brkSlow" to slLogFile.
+        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY,tauV,ffX,ffY,arms,hPh,goErr,brkLag,brkSlow,brkUnw" to slLogFile.
     }
 }
 
@@ -2573,7 +2576,7 @@ function slLogRow {                                 // one row every slLogPeriod
         + "," + round(vdot(slThrActual, topV), 2) + "," + round(vdot(slThrActual, starV), 2) + "," + round(gimbP, 2) + "," + round(gimbY, 2) + "," + slGimbSign + "," + round(slGimbCorr, 3)
         + "," + round(slFlipE, 1) + "," + round(slW, 2) + "," + round(slQ, 2) + "," + round(ship:control:pitch, 3) + "," + round(errP, 2) + "," + round(errY, 2) + "," + round(errR, 2)
         + "," + round(logLngErr, 1) + "," + round(logLatErr, 1) + "," + LandSomewhereElse + "," + cAbort
-        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2) + "," + round(slTAxOff, 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e1)))), 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e2)))), 2) + "," + round(slHTauVUse, 2) + "," + round(vdot(slHFF, e1), 2) + "," + round(vdot(slHFF, e2), 2) + "," + slArms + "," + slHPhase + "," + round(slGoErr, 1) + "," + round(slBrkLag, 2) + "," + slBrkSlow) to slLogFile.
+        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2) + "," + round(slTAxOff, 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e1)))), 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e2)))), 2) + "," + round(slHTauVUse, 2) + "," + round(vdot(slHFF, e1), 2) + "," + round(vdot(slHFF, e2), 2) + "," + slArms + "," + slHPhase + "," + round(slGoErr, 1) + "," + round(slBrkLag, 2) + "," + slBrkSlow + "," + slBrkUnw) to slLogFile.
 }
 
 function slLogWatch {                               // events: phase changes, target moves, abort
@@ -15505,6 +15508,7 @@ function ShipLandInit {
     set slHFFOn      to false.
     set slHPhase     to "FLIP".
     set slBrkSlow    to false.
+    set slBrkUnw     to false.
     set slGoErr      to 0.
     set slGActive     to true.
     set slLogE1      to vxcl(up:vector, facing:forevector).
@@ -15698,15 +15702,40 @@ function ShipLandGuidance {
             local xStop is xNow + sPred.                                  // [m] where the vertical ship stops (catch height)
             set slGoErr to xStop - goAim.
             if aGo > slGoAMin and xStop < goAim set goOn to true.                   // short of the aim: keep going
-            if aGo < -slGoAMin and vC > 0 and xStop > goAim set goOn to true.      // beyond the aim: keep the (stronger) brake tilt
-            set goAtAim to (aGo > slGoAMin and xStop >= goAim) or (aGo < -slGoAMin and vC > 0 and xStop <= goAim).
+            // the way back to vertical (nose at slBrkWLag, gimbal kick slBrkKick at the start) takes off this much speed; the lead (slLead) already covers the delay
+            local goTilt0 is abs(arctan(aGo/aZPlan)).                     // [deg]
+            local goVLoss is aZPlan*(tan(min(80, goTilt0 + slBrkKick)) - tan(goTilt0))*slBrkTDelay + abs(aGo)*(goTilt0/slBrkWLag)/2.   // [m/s]
+            local goLate is aGo < -slGoAMin and vC <= goVLoss*slBrkUnwK.  // holding on would stop the ship while still tilted (Dec-17 Stock: stopped at the target with 17°, ran back at 8 m/s)
+            if aGo < -slGoAMin and vC > 0 and xStop > goAim and not goLate set goOn to true.   // beyond the aim: keep the (stronger) brake tilt
+            set goAtAim to ((aGo > slGoAMin and xStop >= goAim) or (aGo < -slGoAMin and vC > 0 and xStop <= goAim)) and not goLate and trV > hBrk*brkTRet/2.   // slow tilt-over only if the planned profile is reachable
             if tBrk > max(0, slTgo) + slTermTauV set goOn to false.                 // the brake needs all the time left to the hold height
         }
         if goOn set aCmd to upV*vdot(aV, upV) + slGoTan*aZPlan.
         else {
             set slHPhase to "BRK".
             set slBrkSlow to goAtAim.                                     // stopped / out of time / TERM: no slow tilt-over (Dec-17 Stock: 8°/s from -23° to +6° took 4 s, vx ran to -12 m/s)
-            slLogEv("GO -> BRK: " + slLogState() + ", planned stop " + round(slGoErr, 1) + " m beyond the aim point (" + round(slGoPast, 1) + " m toward the tower), aB " + round(hBrk, 2) + " m/s² (tilt " + round(brkTilt, 1) + " deg, back up in " + round(brkTRet, 1) + " s)").
+            local goHow is "fast".
+            if goAtAim set goHow to "slow tilt-over".
+            slLogEv("GO -> BRK (" + goHow + "): " + slLogState() + ", planned stop " + round(slGoErr, 1) + " m beyond the aim point (" + round(slGoPast, 1) + " m toward the tower), aB " + round(hBrk, 2) + " m/s² (tilt " + round(brkTilt, 1) + " deg, back up in " + round(brkTRet, 1) + " s)").
+        }
+    }
+    // BRK: start back to vertical as soon as the way there takes off all the closing speed (it must end vertical at v = 0, not stop while tilted)
+    set slBrkUnw to false.
+    if slHPhase = "BRK" {
+        local unwPos is hPred + vxcl(upV, ship:position - slRefPoint())*slBrkSwingK.   // vertical ship after the look-ahead
+        if unwPos:mag > 0.01 {
+            local unwLos is -unwPos:normalized.                           // toward the catch point
+            local unwVC is vdot(hVel, unwLos).                            // [m/s] closing
+            local unwTilt is -arctan2(vdot(facing:forevector, unwLos), max(0.01, vdot(facing:forevector, upV))).   // [deg] nose braking tilt (+ = away from the catch point)
+            if unwVC > 0 and unwTilt > 1 {
+                local unwVLoss is aZPlan*(tan(min(80, unwTilt + slBrkKick)) - tan(unwTilt))*slBrkTDelay + aZPlan*tan(unwTilt)*(unwTilt/slBrkWLag)/2.   // [m/s]
+                if unwVC <= unwVLoss*slBrkUnwK {
+                    set slBrkUnw to true.
+                    set slBrkSlow to false.
+                    local unwAlong is vdot(vxcl(upV, aCmd), unwLos).
+                    if unwAlong < 0 set aCmd to aCmd - unwLos*unwAlong.   // no braking along the line any more: the turn back up does the rest
+                }
+            }
         }
     }
     local aThr is aCmd + upV*gMag - dVec.
@@ -16368,17 +16397,17 @@ function LngLatError {
             if TargetOLM {
                 if STOCK {
                     if ShipSubType:contains("Block2") or ShipType:contains("Block2") or ShipType:contains("Block3") {
-                        if RadarAlt > 6500 set LngLatOffset to -46.
-                        else set LngLatOffset to -38 - vxcl(up:vector, velocity:surface):mag*0.5.
+                        if RadarAlt > 6500 set LngLatOffset to -32.
+                        else set LngLatOffset to -24 - vxcl(up:vector, velocity:surface):mag*0.5.
                     } else if ShipType:contains("Block1"){
-                        if RadarAlt > 6000 set LngLatOffset to -42.
-                        else set LngLatOffset to -36 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6000 set LngLatOffset to -26.
+                        else set LngLatOffset to -20 - vxcl(up:vector, velocity:surface):mag*0.55.
                     } else if ShipType:contains("SN"){
-                        if RadarAlt > 6000 set LngLatOffset to -56.
-                        else set LngLatOffset to -42 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6000 set LngLatOffset to -38.
+                        else set LngLatOffset to -32 - vxcl(up:vector, velocity:surface):mag*0.55.
                     } else {
-                        if RadarAlt > 6500 set LngLatOffset to -46.
-                        else set LngLatOffset to -38 - vxcl(up:vector, velocity:surface):mag*0.55.
+                        if RadarAlt > 6500 set LngLatOffset to -28.
+                        else set LngLatOffset to -22 - vxcl(up:vector, velocity:surface):mag*0.55.
                     }
                     set LatOffset to 5.
                 }
