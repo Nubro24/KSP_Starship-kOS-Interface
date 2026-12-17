@@ -687,17 +687,17 @@ set SNStart to 41.  // Defines the first Serial Number when multiple ships are f
 set MaxTilt to 3.5.  // Defines maximum allowed slope for the Landing Zone Search Function
 set maxstabengage to 0.  // Defines max closing of the stabilizers after landing.
 set CPUSPEED to 1600.  // Defines cpu speed in lines per second.
-set FWDFlapDefault to 60/(Scale^0.2).
-set AFTFlapDefault to 64*(Scale^0.2).
+set FWDFlapDefault to 60/(Scale^0.24).
+set AFTFlapDefault to 64*(Scale^0.24).
 when partsfound then {
     if FNBship {
-        set FWDFlapDefault to 60/(Scale^0.2).
+        set FWDFlapDefault to 60/(Scale^0.24).
         set AFTFlapDefault to 65.
     } else if ShipType:contains("Block1")  {
-        set FWDFlapDefault to 60/(Scale^0.2).
+        set FWDFlapDefault to 60/(Scale^0.24).
         set AFTFlapDefault to 66.
     } else if ShipType:contains("Block2") {
-        set FWDFlapDefault to 60/(Scale^0.2).
+        set FWDFlapDefault to 60/(Scale^0.24).
         set AFTFlapDefault to 66.
     }
 }
@@ -1790,7 +1790,7 @@ function ReRawSteerInit {
 set rePhiMaxP   to 28.      // [deg]  max bank in HOLD (path shaping only, no energy banks)
 set reYawMaxB   to 75.      // [deg]  max yaw (bank) command
 set rePhiMaxH   to 75.      // [deg]  max effective bank in TURN
-set reAoARetMax to 66.      // [deg]  max AoA at full bank (also the highest TURN AoA)
+set reAoARetMax to 66*Scale^0.1.      // [deg]  max AoA at full bank (also the highest TURN AoA)
 set reAoAMinP   to 50.      // [deg]  lowest AoA on the path
 set reAoAMaxP   to 80.      // [deg]  highest AoA on the path (wings level)
 set reAoARate   to 4.       // [deg/s] AoA command rate limit
@@ -1804,7 +1804,7 @@ set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for 
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
 set reD1Gap     to 2000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 8000*(Scale^0.1).    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reD2        to 8000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
 set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
 set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm
 set reHEndGuessR to 23000.  // [m]    ... same on RSS
@@ -2270,14 +2270,14 @@ set slDistGainV to 0.5.
 set slDistGainH to 0.14.
 set slTiltMax   to 45.
 set slTiltMin   to 20.
-set slTiltH     to 6/Scale.        // [ShipHeights] damp start
+set slTiltH     to 6/(Scale^2).        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
-set slHBrakeK  to 0.64*Scale^0.4.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
-set slHTauP    to 1.9*Scale^0.42.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
-set slHTauV    to 2.2*Scale^0.2. // [s]  ... speed error -> accel time constant ...
-set slHTauVK   to 0.5.          // [-]  ... but at most this share of the burn time left (tgo): the horizontal finishes with the vertical ...
-set slHTauVMin to 1.4*Scale^0.2. // [s]  ... and not below this (attitude lag near the arms ~1 s; also used while holding over the arms, tgo <= 0)
+set slHBrakeK  to 0.64*Scale^0.5.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
+set slHTauP    to 1.9*Scale^0.32.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
+set slHTauV    to 2.2*Scale^0.18. // [s]  ... speed error -> accel time constant ...
+set slHTauVK   to 0.3.          // [-]  ... but at most this share of the burn time left (tgo): the horizontal finishes with the vertical ...
+set slHTauVMin to 1.2*Scale^0.2. // [s]  ... and not below this (attitude lag near the arms ~1 s; also used while holding over the arms, tgo <= 0)
 set slHTauVUse to slHTauV.      // [s]  used speed time constant (log)
 set slHLag     to 0.5*Scale^0.5. // [s]  ... distance taken where the attitude lag still carries the ship, while closing in
 set slHLagAway to 2*Scale^0.5. // [s]  ... and while moving away from the catch point (braking an overshoot: the long look-ahead brakes harder)
@@ -15141,7 +15141,7 @@ function ReGuidUpdate {
                     if PadB {
                         if (ShipType:contains("Block3")) and not AFTONLY {
                             if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 9.3.
-                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 12.0.
+                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 13.8.
                         }
                         else if (ShipType:contains("Block2")) and not AFTONLY {
                             if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position) - 9.8.
@@ -15163,7 +15163,7 @@ function ReGuidUpdate {
                     else {
                         if (ShipType:contains("Block3")) and not AFTONLY {
                             if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 9.5.
-                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 12.0.
+                            else lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 13.8.
                         }
                         else if (ShipType:contains("Block2")) and not AFTONLY {
                             if not RSS lock RadarAlt to vdot(up:vector, FLflap:position - Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position) - 9.8.
