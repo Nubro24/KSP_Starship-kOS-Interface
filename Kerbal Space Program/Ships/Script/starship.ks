@@ -2273,6 +2273,9 @@ set slTiltMin   to 30.        // [deg] tilt cone near the arms, also the braking
 set slTiltH     to 6/(Scale^2).        // [ShipHeights] damp start
 set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
+set slGateH     to 0.9*ShipHeight. // [m]   the burn ends this far above slEndHeight (the aft is then still above the arms) ... (0 = burn straight to slEndHeight)
+set slGateVS    to 9*Scale^0.3. // [m/s]  ... sinking at this speed; below, the reference sinks with constant decel to -CatchVS at slEndHeight
+set slTCatch    to 0.            // [s]    time left to slEndHeight on the reference (burn + gate segment)
 set slHBrakeK  to 0.64*Scale^0.5.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
 set slHTauP    to 1.9*Scale^0.32.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
 set slHTauV    to 2.2*Scale^0.18. // [s]  ... speed error -> accel time constant ...
@@ -2305,8 +2308,8 @@ set slGoTan    to v(0,0,0).  // [-]    held tan(tilt) vector (horizontal)
 set slGoPast   to 0.5*Scale.   // [m]    GO aims the stop of the vertical ship this far from the catch point toward the tower (BRK takes it back)
 set slGoAMin   to 0.3.       // [m/s²] GO only if the held tilt gives at least this along the line to the target (else BRK right away)
 set slBrkW     to 8.         // [deg/s] planned tilt-over from the held tilt to the braking tilt (slew cap only for that, when GO ends at the aim point)
-set slBrkWLag  to 18.        // [deg/s] BRK curve: how fast the NOSE turns to the braking tilt
-set slBrkKick  to 8.         // [deg]  the gimbal tilts the thrust this much further into braking while it starts the nose back up (GO simulation only; BRK: slBrkKickK)
+set slBrkWLag  to 15.        // [deg/s] BRK curve: how fast the NOSE turns to the braking tilt
+set slBrkKick  to 4.         // [deg]  the gimbal tilts the thrust this much further into braking while it starts the nose back up (GO simulation only; BRK: slBrkKickK)
 set slBrkUnwK  to 1.         // [-]    unwind as soon as closing speed <= this × the speed the way back to vertical still takes off
 set slBrkUnw   to false.     // unwinding: no more braking along the line (log)
 set slBrkTDelay to 0.5.      // [s]    nose starts turning this long after the command
@@ -2567,8 +2570,8 @@ function slLogHead {
         LOG ("# LandBurn log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | ShipHeight " + round(ShipHeight,1) + " | MZHeight " + round(MZHeight,1) + " | TargetOLM " + TargetOLM + " | CatchVS " + CatchVS + " | ThrottleMin " + ThrottleMin
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
             + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " (K " + slHTauVK + ", min " + round(slHTauVMin,2) + ")" + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
-            + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
-        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY,tauV,ffX,ffY,arms,hPh,goErr,brkLag,brkSlow,brkUnw,goRet,goSimT,pipe,pipeX,pipeY,vrtX,vrtY" to slLogFile.
+            + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | Gate " + round(slGateH, 1) + " m @ " + round(slGateVS, 1) + " m/s | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
+        LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY,tauV,ffX,ffY,arms,hPh,goErr,brkLag,brkSlow,brkUnw,goRet,goSimT,pipe,pipeX,pipeY,vrtX,vrtY,tCatch,hRef" to slLogFile.
     }
 }
 
@@ -2633,7 +2636,7 @@ function slLogRow {                                 // one row every slLogPeriod
         + "," + round(vdot(slThrActual, topV), 2) + "," + round(vdot(slThrActual, starV), 2) + "," + round(gimbP, 2) + "," + round(gimbY, 2) + "," + slGimbSign + "," + round(slGimbCorr, 3)
         + "," + round(slFlipE, 1) + "," + round(slW, 2) + "," + round(slQ, 2) + "," + round(ship:control:pitch, 3) + "," + round(errP, 2) + "," + round(errY, 2) + "," + round(errR, 2)
         + "," + round(logLngErr, 1) + "," + round(logLatErr, 1) + "," + LandSomewhereElse + "," + cAbort
-        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2) + "," + round(slTAxOff, 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e1)))), 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e2)))), 2) + "," + round(slHTauVUse, 2) + "," + round(vdot(slHFF, e1), 2) + "," + round(vdot(slHFF, e2), 2) + "," + slArms + "," + slHPhase + "," + round(slGoErr, 1) + "," + round(slBrkLag, 2) + "," + slBrkSlow + "," + slBrkUnw + "," + slGoRet + "," + round(slGoSimT, 2) + "," + round(slBrkPipe:mag, 2) + "," + round(vdot(slBrkPipe, e1), 2) + "," + round(vdot(slBrkPipe, e2), 2) + "," + round(vdot(slBrkVertPos, e1), 1) + "," + round(vdot(slBrkVertPos, e2), 1)) to slLogFile.
+        + "," + round(vdot(slHVDes, e1), 2) + "," + round(vdot(slHVDes, e2), 2) + "," + slDropOk + "," + logEngN + "," + round(slFlipEY, 1) + "," + round(ship:control:yaw, 3) + "," + round(slFlipARatio, 2) + "," + round(slFlipTA, 2) + "," + round(slFlipER, 1) + "," + round(ship:control:roll, 3) + "," + slHolding + "," + round(slHLook, 2) + "," + round(slTAxOff, 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e1)))), 2) + "," + round(arcsin(min(1, max(-1, vdot(slTrimVec, e2)))), 2) + "," + round(slHTauVUse, 2) + "," + round(vdot(slHFF, e1), 2) + "," + round(vdot(slHFF, e2), 2) + "," + slArms + "," + slHPhase + "," + round(slGoErr, 1) + "," + round(slBrkLag, 2) + "," + slBrkSlow + "," + slBrkUnw + "," + slGoRet + "," + round(slGoSimT, 2) + "," + round(slBrkPipe:mag, 2) + "," + round(vdot(slBrkPipe, e1), 2) + "," + round(vdot(slBrkPipe, e2), 2) + "," + round(vdot(slBrkVertPos, e1), 1) + "," + round(vdot(slBrkVertPos, e2), 1) + "," + round(slTCatch, 2) + "," + round(slHT, 1)) to slLogFile.
 }
 
 function slLogWatch {                               // events: phase changes, target moves, abort
@@ -15522,7 +15525,7 @@ function ShipLandInit {
     set slPhase      to "FLIP".
     set slTerminal   to false.
     set slBInit      to false.
-    set slHT         to slEndHeight.
+    set slHT         to slEndHeight + max(0, slGateH).
     set slHolding    to false.
     set slHoldTime   to 0.
     set slLastT      to time:seconds.
@@ -15653,29 +15656,65 @@ function ShipLandGuidance {
     set rel to rel + vxcl(upV, vel*slLead + aLast*(0.5*slLead^2)) + upV*vdot(upV, vel*leadV + aLast*(0.5*leadV^2)).
     set vel to vel + vxcl(upV, aLast)*slLead + upV*vdot(upV, aLast)*leadV.
 
+    // vertical reference: the burn (Apollo law) ends at the gate, slGateH above slEndHeight, sinking at slGateVS with the segment decel.
+    // From TERM on the reference point moves: down at the gate speed to the gate, then constant decel aSeg = (vG² - vC²)/(2·slGateH)
+    // to -CatchVS at slEndHeight, then at -CatchVS to slFloor. TERM PD around a point moving at vG over tgo is the Apollo law itself.
+    local gateH is max(0, slGateH).                                       // [m]
+    local vSinkG is -CatchVS.                                             // [m/s] sink speed at the gate (+ = down)
+    if gateH > 0 set vSinkG to max(-CatchVS, slGateVS).
+    local aSeg is 0.                                                      // [m/s²] up, below the gate
+    if gateH > 0 set aSeg to max(0, vSinkG^2 - CatchVS^2)/(2*gateH).
+    local vRefZ is -vSinkG.                                               // [m/s] reference vertical speed (+ = up)
+    local aRefZ is aSeg.                                                  // [m/s²] reference vertical accel (BURN: at the gate)
+    local tSegFull is 0.                                                  // [s]   gate -> slEndHeight
+    if gateH > 0 set tSegFull to 2*gateH/max(0.1, vSinkG - CatchVS).
     set slHolding to false.
     if slTerminal {
-        if vxcl(upV, slRefPoint() - tgt):mag > slHoldR and slHoldTime < slHoldTMax {   // not over the catch point yet: wait above the arms (the catch ends at RadarAlt < 0.6)
+        local hSeg is slHT - slEndHeight.                                 // [m] reference above the end height
+        set vRefZ to CatchVS.
+        set aRefZ to 0.
+        if gateH > 0 and hSeg >= gateH set vRefZ to -vSinkG.
+        else if gateH > 0 and hSeg > 0 {
+            set vRefZ to -sqrt(CatchVS^2 + 2*aSeg*hSeg).
+            set aRefZ to aSeg.
+        }
+        if gateH > 0 {
+            if hSeg >= gateH set slTCatch to (hSeg - gateH)/max(0.1, vSinkG) + tSegFull.
+            else if hSeg > 0 set slTCatch to 2*hSeg/max(0.1, -vRefZ - CatchVS).
+            else set slTCatch to 0.
+        }
+        else set slTCatch to slTgo.
+        if hSeg <= 0.01 and vxcl(upV, slRefPoint() - tgt):mag > slHoldR and slHoldTime < slHoldTMax {   // at the end height, not over the catch point yet: wait above the arms (the catch ends at RadarAlt < 0.6)
             set slHolding to true.
             set slHoldTime to slHoldTime + dt.
+            set vRefZ to 0.
+            set aRefZ to 0.
         }
-        else set slHT to max(slFloor, slHT + CatchVS*dt).
+        else set slHT to max(slFloor, slHT + vRefZ*dt).
     }
+    else set slTCatch to max(0, slTgo) + tSegFull.
     local dz is vdot(rel, upV) - slHT.
     local vz is vdot(vel, upV).
     local rT is upV*slHT.
-    local vT is upV*CatchVS.
-    if slHolding set vT to v(0,0,0).
-    local S  is -(vz + CatchVS).
+    local vT is upV*vRefZ.
+    local S  is -(vz + vRefZ).                                            // [m/s] Apollo closing speed (= sink + gate speed in BURN)
+    local sinkOver is sqrt(max(0, vz^2 - vRefZ^2)).                       // [m/s] sink the burn still has to remove (energy)
+    if vz > 0 set sinkOver to 0.
 
     if not slBInit {
-        local tgoBurn is slTgoK*2*max(dz, 0.1)/max(S, 1).                   // [s] 1: constant decel, 2: old Klumpp 4*dz/S
+        // [s] burn time: the Apollo start demand 6S/T - 12dz/T² (+ aT) is the share 6(k-1)/k² (k = slTgoK) of the constant decel the sink above
+        // the gate speed needs, (vz² - vG²)/(2dz). Gate off: the same as k·2dz/S (k 1: constant decel, k 2: old Klumpp 4dz/S).
+        // (v32 used k·2dz/S with S = sink + gate speed: the gate speed went into S², start demand 12.8 instead of 9.6 m/s² -
+        //  Dec-18 Stock: vz -52 at 243 m instead of -64, the flip end tilt moved up under the turning nose, it swung to -61°)
+        local tgoQ is 6*(slTgoK - 1)/max(0.01, slTgoK^2).                    // [-]
+        local tgoNeed is sinkOver^2/(2*max(dz, 0.1)).                        // [m/s²]
+        local tgoBurn is slSolveTgo(max(dz, 0.1), S, max(0.1, tgoQ*tgoNeed - aRefZ)).
         local hAccPlan is slHNeedK*gMag*tan(slHNeedTilt).                   // [m/s²]
         local hRelNow is vxcl(upV, rel).
         local hVelNow is vxcl(upV, vel).
         local hStopPos is hRelNow + hVelNow*(hVelNow:mag/(2*hAccPlan)).    // [m] where braking the horizontal speed ends
         local tgoHor is hVelNow:mag/hAccPlan + 2*sqrt(hStopPos:mag/hAccPlan) + slHNeedMarg.
-        set slTgo to min(max(tgoBurn, tgoHor), 4*max(dz, 0.1)/max(S, 1)).
+        set slTgo to min(max(tgoBurn, tgoHor - tSegFull), 4*max(dz, 0.1)/max(S, 1)).   // the gate segment also gives the horizontal time
         set slBInit to true.
         set slCmdDir to tAx.
         set slCmdTip to v(0,0,0).
@@ -15687,13 +15726,17 @@ function ShipLandGuidance {
             slLogEv("GO: hold tilt " + round(arctan(slGoTan:mag), 1) + " deg").
         }
     } else set slTgo to slTgo - dt.
-    if slPhase = "BURN" and slTgo < slTermTauV { set slTerminal to true. set slPhase to "TERM". }
+    if slPhase = "BURN" and slTgo < slTermTauV {
+        set slTerminal to true.
+        set slPhase to "TERM".
+        if gateH > 0 set slHT to slHT + vSinkG*max(0, slTgo).            // reference point on the gate-speed line, reaches the gate at tgo
+    }
     local tau is max(slTgo, slTermTauV).
 
     // --- vertical: Klumpp / terminal PD ---
     local aV is v(0,0,0).
-    if slTerminal set aV to -12*(rel - rT)/tau^2 - 6*(vel - vT)/tau.
-    else          set aV to  12*(rT - rel)/tau^2 - 6*(vel + vT)/tau.
+    if slTerminal set aV to upV*aRefZ - 12*(rel - rT)/tau^2 - 6*(vel - vT)/tau.
+    else          set aV to upV*aRefZ + 12*(rT - rel)/tau^2 - 6*(vel + vT)/tau.   // Apollo: a = aT - 6(vT + v)/T + 12(rT - r)/T²
     // --- horizontal: braking curve to the catch point ---
     // Klumpp asked for 2-6 m/s² more than the tilt cone gives (and faster than the attitude follows): it overshot by 20 m/s and could not brake back (Dec-14 Stock).
     // wanted closing speed v = min(sqrt(2·aB·d), d/slHTauP), aB = slHBrakeK·g·tan(slTiltMin); accel = (v_wanted - v)/slHTauV
@@ -15765,7 +15808,7 @@ function ShipLandGuidance {
         }
     }
     // speed loop tightens as the burn runs out 
-    set slHTauVUse to max(slHTauVMin, min(slHTauV, slHTauVK*max(0, slTgo))).
+    set slHTauVUse to max(slHTauVMin, min(slHTauV, slHTauVK*max(0, slTCatch))).
     // feedforward: the wanted speed changes along the braking curve (d/dt vDes = vDes'(d)·closing speed, on the sqrt part = -aB);
     // without it the loop trails by slHTauV·that (brakes late: overshoot, then creeps back). Not in FLIP (look-ahead jumps at the handover)
     if slPhase = "FLIP" or not slHFFOn {
@@ -15820,7 +15863,7 @@ function ShipLandGuidance {
             set goAtAim to goSlow.
             if now < slGoT0 + slGoTMin and goFPhi < 0 set goOn to true.        // braking: the vertical accel is still settling right after the flip (Dec-18: aZ 30 -> 20 m/s² in 0.3 s);
                                                                                  // pushing (already past the aim) must not be held longer (Dec-18 v29: 0.4 s cost ~3 m)
-            if slGoSimT > max(0, slTgo) + slTermTauV set goOn to false.         // needs all the time left to the hold height
+            if slGoSimT > slTCatch + slTermTauV set goOn to false.              // needs all the time left to the end height
             if goWay < 0.1 set goOn to false.
         }
         if goOn set aCmd to upV*vdot(aV, upV) + slGoTan*aZPlan.
@@ -15853,10 +15896,10 @@ function ShipLandGuidance {
     }
     local aThr is aCmd + upV*gMag - dVec.
     // 1st engine shutdown (3 -> 2) only if two engines can still stop the sink: 2/3·aMax·(1 - margin) - g > 1.3·S²/(2·dz)
-    set slDropOk to slPhase <> "FLIP" and aMax*2/3*(1 - slThrMargin) - gMag > 1.2*max(0, S)^2/(2*max(dz, 1)).
+    set slDropOk to slPhase <> "FLIP" and aMax*2/3*(1 - slThrMargin) - gMag > 1.2*sinkOver^2/(2*max(dz, 1)) + aRefZ.
 
     if slPhase = "BURN" and aThr:mag > (1 - slThrMargin)*aMax
-        set slTgo to slSolveTgo(dz, S, (1 - slThrMargin)*aMax - gMag).
+        set slTgo to slSolveTgo(dz, S, (1 - slThrMargin)*aMax - gMag - aRefZ).
 
     // --- limits: vertical priority + tilt cone ---
     local tiltLim is slTiltMin + (slTiltMax - slTiltMin)*min(1, max(0, dz/(slTiltH*ShipHeight))).
@@ -15867,7 +15910,7 @@ function ShipLandGuidance {
     if slHPhase = "BRK" and not slArms {
         // BRK: only a tilt that can still be turned out and back up by the hold height (slBrkTDelay, then slBrkWLag), at least the braking tilt;
         // and at most slBrkHMaxK·aB (Dec-18 Stock v30: up to 42° commanded, the way back up alone added 15-17 m/s, it hit the arms at 14-21 m/s)
-        local brkCapTilt is max(brkTilt, min(80, slBrkWLag*max(0, slTgo - slBrkTDelay)/2)).   // [deg]
+        local brkCapTilt is max(brkTilt, min(80, slBrkWLag*max(0, slTCatch - slBrkTDelay)/2)).   // [deg]
         local brkCapH is aZ*tan(brkCapTilt).                                                  // [m/s²]
         if slBrkHMaxK > 0 set brkCapH to min(brkCapH, max(hBrk, slBrkHMaxK*hBrk)).
         set hMax to min(hMax, brkCapH).
@@ -16020,7 +16063,7 @@ function ShipLandGuidance {
             local flipThrAuth is min(slFlipCap, slFlipThrRef*(flipAlphaNeed/slFlipAlpha - slFlipAeroA)/(1 - slFlipAeroA)).   // authority stays below the TWR cap
             local flipThrCmd is min(1, max(flipThrLo, max(slFlipU, flipThrAuth))).
             local flipSinkLo is sqrt(2*max(0, aMax*min(1, ThrottleMin + slFlipBurnMarg) - gMag)*max(1, dz)).
-            if S < flipSinkLo set flipThrCmd to max(flipThrLo, min(flipThrCmd, flipThrAuth)).   // already slower than the burn can use: no extra braking (but keep the pitch authority)
+            if sinkOver < flipSinkLo set flipThrCmd to max(flipThrLo, min(flipThrCmd, flipThrAuth)).   // already slower than the burn can use: no extra braking (but keep the pitch authority)
             set slThrot to slThrot + max(-slThrRate*dt, min(slThrRate*dt, flipThrCmd - slThrot)).
         }
         else set slThrot to slFlipThr.
