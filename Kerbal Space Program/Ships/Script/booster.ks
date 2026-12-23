@@ -1275,10 +1275,9 @@ set cgGateDecel     to 24.
 set cgTgoMin        to 2.
 set cgLead          to 1.24.
 set cgTauVz         to 1.2/Scale^0.3.
-set cgTauVh         to 2.0/Scale^0.3.
-set cgTauVhEnd      to 1.6.
-set cgTauVhRamp     to 7.
-set cgDLin          to 0.25*Scale.
+set cgTauVhCalm     to 4. 
+set cgTauVhUrgent   to 1.6.
+set cgDLin          to 1*Scale.
 set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
@@ -3922,7 +3921,6 @@ function CatchGuidance {
         set cgTgo to 2*max(dz, 0)/max(S, 0.5).
         local tauH is max(0.2, cgTgo - cgHLead).
         if not (defined cgBStart) or cgBStart = 0 set cgBStart to time:seconds.
-        local tauVh is max(cgTauVhEnd, cgTauVh - (time:seconds - cgBStart)*(cgTauVh - cgTauVhEnd)/cgTauVhRamp).
 
         // --- horizontal: closing-speed profile ---
         local D   is rH:mag.
@@ -3933,9 +3931,18 @@ function CatchGuidance {
             local eT   is -rH/D.
             local vc   is vdot(vH, eT).
             local vPer is vH - eT*vc.
+            local availableHorizontalAccel is max(0.1, (aZnet + gMag)*tan(tiltLim)).
+            local latchSpeedPlan is sqrt(2*cgHLatchFrac*aHf*D).
+            local discPlan is (aHf*tauH)^2 - 2*aHf*D.
+            local cruiseSpeedPlan is choose aHf*tauH - sqrt(discPlan) if discPlan > 0 else latchSpeedPlan.
+            set cruiseSpeedPlan to min(cruiseSpeedPlan, latchSpeedPlan).
+            local velocityErrorPlan is eT*(cruiseSpeedPlan - vc) - vPer.
+            local urgency is min(1, (velocityErrorPlan:mag/cgTauVhCalm)/availableHorizontalAccel).
+            local tauVh is cgTauVhCalm - (cgTauVhCalm - cgTauVhUrgent)*urgency.
             local vcP  is max(vc, 0).
             local aNeed is vcP^2/(2*max(D, 0.1)).
             if not cgHBrakeL and vc > 0 and aNeed >= cgHLatchFrac*aHf set cgHBrakeL to true.
+            set cgLogValues["B_tauVh"] to round(tauVh, 2).
 
             local aAlong is 0.
             local logBranch is "".
@@ -3950,7 +3957,7 @@ function CatchGuidance {
                 local disc is (aHf*tauH)^2 - 2*aHf*D.
                 local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else latchSpeed.
                 set vCr to min(vCr, latchSpeed).
-                set aAlong to (vCr - vc)/tauVh.
+                set aAlong to min((vCr - vc)/tauVh, (1 - cgHLatchFrac)*aHf).
                 set logBranch to "CRU".
                 if logDue {
                     set cgLogValues["B_vCr"]    to round(vCr, 2).
@@ -3967,7 +3974,9 @@ function CatchGuidance {
                 set cgLogValues["B_aAlong"] to round(aAlong, 3).
             }
         } else {
+            local tauVh is cgTauVhCalm.
             set aH to -vH/tauVh.
+            set cgLogValues["B_tauVh"] to round(tauVh, 2).
             if logDue set cgLogValues["B_branch"] to "AT".
         }
         local dragCompensation is vH*(DragDecel/max(vel:mag, 1)).
@@ -4022,7 +4031,7 @@ function CatchGuidance {
     local throttleRaw is CatchThrot.
     set CatchThrot to cgLastThrot + max(-cgThrRate*dt, min(cgThrRate*dt, CatchThrot - cgLastThrot)).
     set cgLastThrot to CatchThrot.
-    set CatchSteer to lookDirUp(aThr, RollVector).
+    set CatchSteer to lookDirUp(aThr, choose -cgH if cgPhase = "B" else RollVector).
 
     local aThrExp is facing:forevector * CatchThrot * aMax.
     set cgLastThrAcc to cgToSurf(aThrExp).
