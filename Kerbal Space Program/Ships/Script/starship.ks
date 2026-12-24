@@ -525,6 +525,11 @@ else {
 //------------Configurables-------------//
 
 
+set aoa to 62.
+if RSS set aoa to 65.
+set currentAoA to aoa.
+set maxAoA to 90.
+
 
 if RSS {         // Real Solar System
     set LandingAoA to 80.
@@ -668,11 +673,6 @@ else {       // Stock Kerbin
 
 FindParts().
 
-
-set aoa to 62.
-if RSS set aoa to 65.
-set currentAoA to aoa.
-set maxAoA to 90.
 
 set BoosterAp to 35000.
 
