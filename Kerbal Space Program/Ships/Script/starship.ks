@@ -14037,9 +14037,18 @@ function ReEntryAndLand {
             }
         }
         when RadarAlt < FlipAltitude + abs(verticalSpeed*2) then {
-            if SLEngines[2]:hassuffix("activate") SLEngines[2]:activate.
-            when RadarAlt < FlipAltitude + abs(verticalSpeed*1.2) then if SLEngines[1]:hassuffix("activate") SLEngines[1]:activate.
-            when RadarAlt < FlipAltitude + abs(verticalSpeed*0.7) then if SLEngines[0]:hassuffix("activate") SLEngines[0]:activate.
+            if SLEngines[2]:hassuffix("activate") { 
+                SLEngines[2]:activate.
+                SLEngines[2]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+            }
+            when RadarAlt < FlipAltitude + abs(verticalSpeed*1.2) then if SLEngines[1]:hassuffix("activate") {
+                SLEngines[1]:activate.
+                SLEngines[1]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+            }
+            when RadarAlt < FlipAltitude + abs(verticalSpeed*0.7) then if SLEngines[0]:hassuffix("activate") {
+                SLEngines[0]:activate.
+                SLEngines[0]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+            }
             if ship:body:atm:sealevelpressure < 0.5 ActivateEngines(1).
         }
         
@@ -15134,11 +15143,15 @@ function ReGuidUpdate {
 
             addons:tr:settarget(landingzone).
             SetRadarAltitude().
-            if airspeed > 130 set staggerDelay to 0.3. else set staggerDelay to 0.9.
+            if airspeed > 130 set staggerDelay to 0.3. else set staggerDelay to 0.8.
             when time:seconds > LandingFlipStart + staggerDelay*1.2 then {
                 ShipLandInit().
                 when true then { ShipLandGuidance(). return slGActive. }
                 lock throttle to slThrot. 
+                for raptor in SLEngines {
+                    if raptor:hassuffix("activate")
+                        raptor:getmodule("ModuleSEPRaptor"):doaction("disable actuate out", true).
+                }
             }
 
             if ship:body:atm:sealevelpressure > 0.5 {
@@ -15963,6 +15976,7 @@ function ShipLandGuidance {
     if TargetOLM and RadarAlt < 4*ShipHeight and not (LandSomewhereElse) and Vessel(TargetOLM):distance < 2000 and vAng(facing:forevector, up:vector) < 10 {
         if PadB set RollVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("PadB.Chopsticks")[0]:position - Nose:position).
         else set RollVector to vxcl(up:vector, Vessel(TargetOLM):PARTSNAMED("SLE.SS.OLIT.MZ")[0]:position - Nose:position).
+        if vAng(RollVector, TowerHeadingVector) < 120 set RollVector to -TowerHeadingVector.
         set slSteer to lookDirUp(fwdCmd, RollVector).
     } else 
         set slSteer to lookDirUp(fwdCmd, facing:topvector).

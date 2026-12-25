@@ -1298,6 +1298,7 @@ set cgIgnExtra      to 0.6.
 set cgV3            to 6.
 set cgThrReqIgn     to 0.
 set cgHG            to 0.
+set cgTauVh         to 2.
 set cgLastThrot     to 0.5.
 set cgGateFixed     to false.
 set cgBraking       to false.
@@ -1351,7 +1352,7 @@ function cgLogHead {      // once per program run: settings line + column names
             + " | TargetOLM " + TargetOLM + " | PadB " + PadB + " | TowerHeading " + towerHeadingName + " (cgH " + towerHeadingDeg + " deg) | CatchVS " + CatchVS + " | Bl3LndProf " + Bl3LndProf
             + " | ThrFloorA " + round(cgThrFloorA,3) + " | ThrLow " + cgThrLow + " | ThrB " + cgThrB + " | BrakeK " + cgBrakeK + " | ThrRate " + cgThrRate + " | Slew " + cgSlew + " | ThrMin " + cgThrMin + " | PhaseDrop " + cgPhaseDrop
             + " | RetroUp " + cgRetroUp + " | RetroDev " + cgRetroDev + " | CorrGainA " + cgCorrGainA + " | GateDecel " + cgGateDecel + " | TgoMin " + cgTgoMin + " | Lead " + cgLead
-            + " | TauVz " + round(cgTauVz,2) + " | TauVh " + round(cgTauVh,2) + " | TauVhEnd " + cgTauVhEnd + " | TauVhRamp " + cgTauVhRamp + " | DLin " + round(cgDLin,2) + " | DzHold " + round(cgDzHold,2)
+            + " | TauVz " + round(cgTauVz,2) + " | TauVh " + round(cgTauVh,2) + " | TauVhCalm " + cgTauVhCalm + " | TauVhUrgent " + cgTauVhUrgent + " | DLin " + round(cgDLin,2) + " | DzHold " + round(cgDzHold,2)
             + " | DistTau " + cgDistTau + " | DistGain " + cgDistGain + " | DistGainH " + cgDistGainH + " | TiltMin " + cgTiltMin + " | TiltMax " + cgTiltMax + " | EndHeight " + round(cgEndHeight,2)
             + " | HBrakeFrac " + cgHBrakeFrac + " | HLatchFrac " + cgHLatchFrac + " | HLead " + cgHLead + " | VGateDes " + round(cgVGateDes,1) + " | VGate " + round(cgVGate,1) + " | IgnExtra " + cgIgnExtra
             + " | DE " + round(cgDE,1) + " | Offset " + round(cgOffset:mag,2)
@@ -3981,6 +3982,7 @@ function CatchGuidance {
         }
         local dragCompensation is vH*(DragDecel/max(vel:mag, 1)).
         set aH to aH + dragCompensation.
+        set cgTauvH to tauVh.
 
         set aThr to upV*aZnet + aH + upV*gMag - dVec.
 
@@ -4888,6 +4890,7 @@ function GUIupdate {
 
     if ShipConnectedToBooster and (ShipType:contains("Block2") or ShipType:contains("Block3")) set bAttitude:style:bg to "starship_img/StackAttitude/Block2/"+round(currentPitch):tostring.
     else if ShipConnectedToBooster set bAttitude:style:bg to "starship_img/StackAttitude/"+round(currentPitch):tostring.
+    else if BoosterType:contains("Block3") set bAttitude:style:bg to "starship_img/BoosterAttitude/Block3/"+round(currentPitch):tostring.
     else set bAttitude:style:bg to "starship_img/BoosterAttitude/"+round(currentPitch):tostring.
 
     if cAbort set GDlamp:style:bg to "starship_img/telemetry_red".
