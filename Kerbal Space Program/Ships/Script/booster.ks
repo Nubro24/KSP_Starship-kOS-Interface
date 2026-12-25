@@ -112,7 +112,7 @@ set ErrorVector to vCrs(north:vector,up:vector)*24000.
 set BoosterFueled to false.
 set RandomFlip to false.
 set GoForCatch to false.
-set NrCounterEngine to list().
+set MidEngCfg to list().
 set missingCount to 0.
 set inactiveCount to 0.
 set GridfinLength to 0.
@@ -3280,7 +3280,6 @@ function Boostback {
 
 
         if BoosterSingleEngines {
-            //CounterEngine NrCounterEngine ctr0fail ctr1fail ctr2fail 
             if BoosterType:contains("Block3") {
                 if not CounterEngine {
                     if BoosterSingleEnginesRC[4]:hassuffix("activate") {BoosterSingleEnginesRC[4]:shutdown. set BoosterSingleEnginesRC[4]:gimbal:lock to true.}
@@ -3292,14 +3291,119 @@ function Boostback {
                     if BoosterSingleEnginesRC[7]:hassuffix("activate") {BoosterSingleEnginesRC[7]:shutdown. set BoosterSingleEnginesRC[7]:gimbal:lock to true.}
                     if BoosterSingleEnginesRC[8]:hassuffix("activate") {BoosterSingleEnginesRC[8]:shutdown. set BoosterSingleEnginesRC[8]:gimbal:lock to true.}
                     if BoosterSingleEnginesRC[12]:hassuffix("activate") {BoosterSingleEnginesRC[12]:shutdown. set BoosterSingleEnginesRC[12]:gimbal:lock to true.}
-                    when time:seconds > ShutdownTime + 3 and airspeed < 3*Scale or verticalSpeed > -2*Scale then {
+                    when time:seconds > ShutdownTime + 3 and airspeed < 5*Scale or verticalSpeed > -4*Scale then {
                         if BoosterSingleEnginesRC[5]:hassuffix("activate") {BoosterSingleEnginesRC[5]:shutdown. set BoosterSingleEnginesRC[5]:gimbal:lock to true.}
                         if BoosterSingleEnginesRC[10]:hassuffix("activate") {BoosterSingleEnginesRC[10]:shutdown. set BoosterSingleEnginesRC[10]:gimbal:lock to true.}
                         set downToThree to true.
                     }
                 }
+                else {
+                    if ctr0fail {
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,6,10).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,9,12).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,8,11).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,7,11).
+                    }
+                    if ctr1fail {
+                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,8,12).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(4,6,10).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,7,11).
+                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") set MidEngCfg to list(3,6,9).
+                    }
+                    if ctr2fail {
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,7,10).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,9,11).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(4,8,10).
+                        else if BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(6,9,12).
+                    }
+                }
+            } else if Bl3LndProf {
+                if not CounterEngine {
+                    if BoosterSingleEnginesRC[3]:hassuffix("activate") {BoosterSingleEnginesRC[3]:shutdown. set BoosterSingleEnginesRC[3]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[5]:hassuffix("activate") {BoosterSingleEnginesRC[5]:shutdown. set BoosterSingleEnginesRC[5]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[8]:hassuffix("activate") {BoosterSingleEnginesRC[8]:shutdown. set BoosterSingleEnginesRC[8]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[11]:hassuffix("activate") {BoosterSingleEnginesRC[11]:shutdown. set BoosterSingleEnginesRC[11]:gimbal:lock to true.}
+                    wait 0.
+                    if BoosterSingleEnginesRC[4]:hassuffix("activate") {BoosterSingleEnginesRC[4]:shutdown. set BoosterSingleEnginesRC[4]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[7]:hassuffix("activate") {BoosterSingleEnginesRC[7]:shutdown. set BoosterSingleEnginesRC[7]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[9]:hassuffix("activate") {BoosterSingleEnginesRC[9]:shutdown. set BoosterSingleEnginesRC[9]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[12]:hassuffix("activate") {BoosterSingleEnginesRC[12]:shutdown. set BoosterSingleEnginesRC[12]:gimbal:lock to true.}
+                    when time:seconds > ShutdownTime + 3 and airspeed < 5*Scale or verticalSpeed > -4*Scale then {
+                        if BoosterSingleEnginesRC[6]:hassuffix("activate") {BoosterSingleEnginesRC[6]:shutdown. set BoosterSingleEnginesRC[6]:gimbal:lock to true.}
+                        if BoosterSingleEnginesRC[10]:hassuffix("activate") {BoosterSingleEnginesRC[10]:shutdown. set BoosterSingleEnginesRC[10]:gimbal:lock to true.}
+                        set downToThree to true.
+                    }
+                }
+                else {
+                    if ctr0fail {
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,6,10).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(4,8,12).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,9,12).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,7,11).
+                    }
+                    if ctr1fail {
+                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,8,12).
+                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") set MidEngCfg to list(3,6,9).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,7,11).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(4,7,10).
+                    }
+                    if ctr2fail {
+                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,9,11).
+                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,7,10).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,8,11).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,9,12).
+                    }
+                }
             } else {
-
+                if not CounterEngine {
+                    if BoosterSingleEnginesRC[3]:hassuffix("activate") {BoosterSingleEnginesRC[3]:shutdown. set BoosterSingleEnginesRC[3]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[5]:hassuffix("activate") {BoosterSingleEnginesRC[5]:shutdown. set BoosterSingleEnginesRC[5]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[6]:hassuffix("activate") {BoosterSingleEnginesRC[6]:shutdown. set BoosterSingleEnginesRC[6]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[8]:hassuffix("activate") {BoosterSingleEnginesRC[8]:shutdown. set BoosterSingleEnginesRC[8]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[10]:hassuffix("activate") {BoosterSingleEnginesRC[10]:shutdown. set BoosterSingleEnginesRC[10]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[11]:hassuffix("activate") {BoosterSingleEnginesRC[11]:shutdown. set BoosterSingleEnginesRC[11]:gimbal:lock to true.}
+                    wait 0.
+                    if BoosterSingleEnginesRC[4]:hassuffix("activate") {BoosterSingleEnginesRC[4]:shutdown. set BoosterSingleEnginesRC[4]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[7]:hassuffix("activate") {BoosterSingleEnginesRC[7]:shutdown. set BoosterSingleEnginesRC[7]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[9]:hassuffix("activate") {BoosterSingleEnginesRC[9]:shutdown. set BoosterSingleEnginesRC[9]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[12]:hassuffix("activate") {BoosterSingleEnginesRC[12]:shutdown. set BoosterSingleEnginesRC[12]:gimbal:lock to true.}
+                }
+                else {
+                    if ctr0fail {
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") set MidEngCfg to list(3).
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") set MidEngCfg to list(4).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") set MidEngCfg to list(12).
+                    }
+                    if ctr1fail {
+                        if BoosterSingleEnginesRC[6]:hassuffix("activate") set MidEngCfg to list(6).
+                        else if BoosterSingleEnginesRC[7]:hassuffix("activate") set MidEngCfg to list(7).
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") set MidEngCfg to list(5).
+                    }
+                    if ctr2fail {
+                        if BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(10).
+                        else if BoosterSingleEnginesRC[9]:hassuffix("activate") set MidEngCfg to list(9).
+                        else if BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(11).
+                    }
+                }
+            }
+            if CounterEngine {
+                local engCounter is 0.
+                for midShutdownEngine in BoosterSingleEnginesRC {
+                    if midShutdownEngine:hassuffix("activate") and not MidEngCfg:contains(engCounter) {
+                        midShutdownEngine:shutdown.
+                        set midShutdownEngine:gimbal:lock to true.
+                    }
+                    set engCounter to engCounter + 1.
+                }
+                when time:seconds > ShutdownTime + 3 and airspeed < 5*Scale or verticalSpeed > -4*Scale then {
+                    for midEng in MidEngCfg {
+                        if BoosterSingleEnginesRC[midEng]:hassuffix("activate") {
+                            BoosterSingleEnginesRC[midEng]:shutdown.
+                            set BoosterSingleEnginesRC[midEng]:gimbal:lock to true.
+                        }
+                    }
+                    set downToThree to true.
+                }
             }
         }
         else {
