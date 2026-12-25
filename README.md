@@ -11,7 +11,7 @@ User guide: [Wiki](https://github.com/Janus1992/KSP_Starship-kOS-Interface/wiki)
 
 ### Credits:
 - Original Script: ***Janus92***
-- Vehicle pictograms: *Vista, **domino_playz***
+- Vehicle pictograms: *Vista, **domino_playz**, Recoleto*
 
 
 ## Current State:
