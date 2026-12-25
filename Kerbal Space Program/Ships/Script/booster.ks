@@ -3623,7 +3623,7 @@ FUNCTION SteeringCorrections {
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
-                set LatCtrlPID:setpoint to (vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/(Scale^0.5).
+                set LatCtrlPID:setpoint to 0.8*(vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/(Scale^0.6).
             }
             else if LandingBurnStarted set LatCtrlPID:setpoint to 0.
         } 
