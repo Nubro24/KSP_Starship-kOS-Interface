@@ -2242,6 +2242,11 @@ set slFlipPredMax  to 0.7*Scale^0.5.  // [s]    flip target: horizontal law look
 set slFlipPredWMin to 15.    // [deg/s] ... = remaining angle / max(closing rate, this)
 set slFlipTMax  to 8*Scale^0.4.        // [s]    hand over to SteeringManager after this flip time at the latest
 set slFlipSign  to 1.
+set slFlipGimbRef to 15.     // [deg]  the flip was tuned with this max gimbal (Stock + RSS logs: ±15°); a larger gimbal (measured at the flip start)
+                             //        is scaled down in the flip pitch input, so the flip turns as tuned
+set slGimbMax  to 0.         // [deg]  measured max gimbal: range·limit of the SL engines at the flip start (log)
+set slGimbOut  to 0.         // [deg]  measured deflection at the flip start, engines still actuated out (log, to compare with slGimbMax)
+set slFlipGimbK to 1.        // [-]    flip pitch input scale = slFlipGimbRef/slGimbMax (<= 1)
 set slFlipE     to 0.        // [deg]  flip: remaining pitch angle (log)
 set slFlipEY    to 0.        // [deg]  flip: target out of the flip plane (log)
 set slQY        to 0.        // [deg/s] flip: filtered body yaw rate
@@ -2567,7 +2572,7 @@ function slLogHead {
         if reLogClear and exists(slLogFile) deletepath(slLogFile).
         LOG ("# LandBurn log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | ShipHeight " + round(ShipHeight,1) + " | MZHeight " + round(MZHeight,1) + " | TargetOLM " + TargetOLM + " | CatchVS " + CatchVS + " | ThrottleMin " + ThrottleMin
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
-            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | BrkTauV " + round(max(slHTauV, slBrkTauVMin),2) + " | BrkWLag " + slBrkWLag + " | BrkKickK " + round(slBrkKickK,2) + " | BrkTDelay " + slBrkTDelay + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto
+            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | BrkTauV " + round(max(slHTauV, slBrkTauVMin),2) + " | BrkWLag " + slBrkWLag + " | BrkKickK " + round(slBrkKickK,2) + " | BrkTDelay " + slBrkTDelay + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto + " | Gimb " + round(slGimbMax, 1) + " deg (out " + round(slGimbOut, 1) + ", flip x" + round(slFlipGimbK, 2) + " to " + slFlipGimbRef + ")"
             + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | Gate " + round(slGateH, 1) + " m @ " + round(slGateVS, 1) + " m/s | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
         LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY,tauV,ffX,ffY,arms,hPh,goErr,brkLag,brkSlow,goRet,goSimT,pipe,pipeX,pipeY,vrtX,vrtY,tCatch,hRef" to slLogFile.
     }
@@ -15533,6 +15538,24 @@ function ClosingAngle {
 
 
 function ShipLandInit {
+    // max gimbal before the flip: range·limit of each SL engine (the stagger has set all limits to 100; actuate out is still on, so the
+    // deflection read now is the actuated-out angle, logged as a cross-check)
+    set slGimbMax to 0.
+    set slGimbOut to 0.
+    for gimbEng in SLEngines {
+        if gimbEng:hassuffix("hasgimbal") {
+            if gimbEng:hasgimbal {
+                local gimbMod is gimbEng:gimbal.
+                local gimbLim is 100.
+                if gimbMod:hassuffix("limit") set gimbLim to gimbMod:limit.
+                set slGimbMax to max(slGimbMax, gimbMod:range*gimbLim/100).                                         // [deg]
+                set slGimbOut to max(slGimbOut, gimbMod:range*sqrt(gimbMod:pitchangle^2 + gimbMod:yawangle^2)).     // [deg]
+            }
+        }
+    }
+    set slFlipGimbK to 1.
+    if slFlipGimbRef > 0 and slGimbMax > slFlipGimbRef set slFlipGimbK to slFlipGimbRef/slGimbMax.
+    slLogEv("gimbal at the flip start: max " + round(slGimbMax, 1) + " deg (range·limit), actuated out " + round(slGimbOut, 1) + " deg, flip pitch input x" + round(slFlipGimbK, 2) + " (tuned with " + slFlipGimbRef + " deg)").
     set slPhase      to "FLIP".
     set slTerminal   to false.
     set slBInit      to false.
@@ -16014,7 +16037,8 @@ function ShipLandGuidance {
         set flipAlphaU to flipAlphaU*min(slFlipAdHi, max(slFlipAdLo, slFlipARatio)).
         local wRef is sE*min(slFlipWMax, sqrt(2*slFlipKA*flipAlphaU*eL)).           // [deg/s] signed: also brings it back after an overshoot
         local flipPitchIn is min(1, max(-1, slFlipKw*(wRef - slW))).
-        set ship:control:pitch to slFlipSign*flipPitchIn.
+        set ship:control:pitch to slFlipSign*flipPitchIn*slFlipGimbK.          // same gimbal deflection as the tuned ship (slFlipUPrev stays unscaled:
+                                                                             // the authority measurement then sees the tuned authority, flipAR ≈ 0.85)
         set slFlipUPrev to flipPitchIn.
         set slFlipTA to min(slFlipPredMax, abs(e)/max(abs(slW), slFlipPredWMin)).   // [s] time the nose still needs
         // yaw: keep the nose on the target out of the flip plane (Dec-14: free yaw drifted to 7° sideways, the burn started pushing the wrong way)
