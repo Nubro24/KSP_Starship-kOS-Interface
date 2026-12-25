@@ -124,6 +124,9 @@ set CH4set to false.
 set ResetNeeded to false.
 set FNBBooster to false.
 set DecelFactor to 1.
+set ctr0fail to false.
+set ctr1fail to false.
+set ctr2fail to false.
 set PadB to false.
 
 set GFset to false.
@@ -3277,115 +3280,21 @@ function Boostback {
 
 
         if BoosterSingleEngines {
-            set NrMisEng to 0.
-            if CounterEngine {
-                if BoosterSingleEnginesRC[0]:hassuffix("activate") if BoosterSingleEnginesRC[0]:thrust < 60*Scale {
-                    if BoosterSingleEnginesRC[3]:hassuffix("activate") {
-                        if BoosterSingleEnginesRC[3]:thrust < 60*Scale NrCounterEngine:add(5).
-                        else NrCounterEngine:add(4).
-                    }
-                    else NrCounterEngine:add(4).
-                    set NrMisEng to NrMisEng+1.
-                    BoosterSingleEnginesRC[NrCounterEngine[NrMisEng-1]-1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 69).
+            //CounterEngine NrCounterEngine ctr0fail ctr1fail ctr2fail 
+            if BoosterType:contains("Block3") {
+                if not CounterEngine {
+                    if BoosterSingleEnginesRC[4]:hassuffix("activate") BoosterSingleEnginesRC[4]:shutdown.
+                    if BoosterSingleEnginesRC[6]:hassuffix("activate") BoosterSingleEnginesRC[6]:shutdown.
+                    if BoosterSingleEnginesRC[9]:hassuffix("activate") BoosterSingleEnginesRC[9]:shutdown.
+                    if BoosterSingleEnginesRC[11]:hassuffix("activate") BoosterSingleEnginesRC[11]:shutdown.
+                    wait 0.
+                    if BoosterSingleEnginesRC[3]:hassuffix("activate") BoosterSingleEnginesRC[3]:shutdown.
+                    if BoosterSingleEnginesRC[7]:hassuffix("activate") BoosterSingleEnginesRC[7]:shutdown.
+                    if BoosterSingleEnginesRC[8]:hassuffix("activate") BoosterSingleEnginesRC[8]:shutdown.
+                    if BoosterSingleEnginesRC[12]:hassuffix("activate") BoosterSingleEnginesRC[12]:shutdown.
                 }
-                if BoosterSingleEnginesRC[1]:hassuffix("activate") if BoosterSingleEnginesRC[1]:thrust < 60*Scale {
-                    if BoosterSingleEnginesRC[6]:hassuffix("activate") {
-                        if BoosterSingleEnginesRC[6]:thrust < 60*Scale NrCounterEngine:add(8).
-                        else NrCounterEngine:add(7).
-                    }
-                    else NrCounterEngine:add(7).
-                    set NrMisEng to NrMisEng+1.
-                    BoosterSingleEnginesRC[NrCounterEngine[NrMisEng-1]-1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 69).
-                }
-                if BoosterSingleEnginesRC[2]:hassuffix("activate") if BoosterSingleEnginesRC[2]:thrust < 60*Scale {
-                    if BoosterSingleEnginesRC[10]:hassuffix("activate") {
-                        if BoosterSingleEnginesRC[10]:thrust < 60*Scale NrCounterEngine:add(10).
-                        else NrCounterEngine:add(11).
-                    }
-                    else NrCounterEngine:add(11).
-                    set NrMisEng to NrMisEng+1.
-                    BoosterSingleEnginesRC[NrCounterEngine[NrMisEng-1]-1]:getmodule("ModuleGimbal"):SetField("gimbal limit", 69).
-                }
-                when airspeed < 6 then {
-                    BoosterSingleEnginesRC[NrCounterEngine[0]-1]:shutdown.
-                    set BoosterSingleEnginesRC[NrCounterEngine[0]-1]:gimbal:lock to true.
-                    if not BoosterType:contains("Block3") BoosterSingleEnginesRC[NrCounterEngine[0]-1]:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
-                } 
-                set MidShutSpeed to MidShutSpeed - 8.
-            }
-            wait 0.
-            when airspeed < MidShutSpeed then {
-                if Bl3LndProf {
-                    if BoosterType:contains("Block2") set Block2Offset to 1.
-                    else set Block2Offset to 0.
-                    if BoosterSingleEnginesRC[4]:hassuffix("activate") and not NrCounterEngine:contains(5) BoosterSingleEnginesRC[4]:shutdown. wait 0.
-                    if BoosterSingleEnginesRC[9]:hassuffix("activate") and not NrCounterEngine:contains(10) BoosterSingleEnginesRC[9]:shutdown. wait 0.
-                    if BoosterSingleEnginesRC[11]:hassuffix("activate") and not NrCounterEngine:contains(12) BoosterSingleEnginesRC[11]:shutdown. wait 0.
-                    if BoosterSingleEnginesRC[6-Block2Offset]:hassuffix("activate") and not NrCounterEngine:contains(7-Block2Offset) BoosterSingleEnginesRC[6-Block2Offset]:shutdown.
-                    BoosterSingleEnginesRC[5+Block2Offset]:getmodule("ModuleGimbal"):SetField("gimbal limit", 78).
-                    BoosterSingleEnginesRC[10]:getmodule("ModuleGimbal"):SetField("gimbal limit", 78).
-                    set x to 1.
-                    for eng in BoosterSingleEnginesRC {
-                        if x = 1 or x = 2 or x = 3 or x = 4 or x = 6+Block2Offset or x = 8 or x = 10 or x = 11 or x = 12 or (NrCounterEngine:contains(x) and CounterEngine) {} 
-                        else if eng:hassuffix("activate") and not NrCounterEngine:contains(x) {
-                            set eng:gimbal:lock to true.
-                            //eng:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
-                        }
-                        set x to x + 1.
-                    }
-                    set x to 1.
-                    when time:seconds > ShutdownTime + 0.08 then {
-                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and not NrCounterEngine:contains(4) BoosterSingleEnginesRC[3]:shutdown. wait 0.
-                        if BoosterSingleEnginesRC[8]:hassuffix("activate") and not NrCounterEngine:contains(9) BoosterSingleEnginesRC[8]:shutdown. wait 0.
-                        if BoosterSingleEnginesRC[12]:hassuffix("activate") and not NrCounterEngine:contains(13) BoosterSingleEnginesRC[12]:shutdown. wait 0.
-                        if BoosterSingleEnginesRC[7]:hassuffix("activate") and not NrCounterEngine:contains(8) BoosterSingleEnginesRC[7]:shutdown.
-                        for eng in BoosterSingleEnginesRC {
-                            if x = 1 or x = 2 or x = 3 or x = 5 or x = 6 or x = 7 or x = 9 or x = 11 or x = 13 or (NrCounterEngine:contains(x) and CounterEngine) {}
-                            else if eng:hassuffix("activate") and not NrCounterEngine:contains(x) {
-                                set eng:gimbal:lock to true.
-                                //eng:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
-                            }
-                            set x to x + 1.
-                        }
-                    }
-                    when time:seconds > ShutdownTime + 3.08 and airspeed < 3 or verticalSpeed > -2*Scale then {
-                        set downToThree to true.
-                        if BoosterSingleEnginesRC[5+Block2Offset]:hassuffix("activate") and not NrCounterEngine:contains(6+Block2Offset) {
-                            BoosterSingleEnginesRC[5+Block2Offset]:shutdown.
-                            set BoosterSingleEnginesRC[5+Block2Offset]:gimbal:lock to true.
-                            //BoosterSingleEnginesRC[5+Block2Offset]:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
-                        }
-                        if BoosterSingleEnginesRC[10]:hassuffix("activate") and not NrCounterEngine:contains(11) {
-                            BoosterSingleEnginesRC[10]:shutdown.
-                            set BoosterSingleEnginesRC[10]:gimbal:lock to true.
-                            //BoosterSingleEnginesRC[10]:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
-                        }
-                    }
-                }
-                else {
-                    set downToThree to true.
-                    set x to 1.
-                    for eng in BoosterSingleEnginesRC {
-                        if x = 1 or x = 2 or x = 3 or x = 4 or x = 6 or x = 8 or x = 10 or x = 12 or (NrCounterEngine:contains(x) and CounterEngine) {} 
-                        else if eng:hassuffix("activate") and not NrCounterEngine:contains(x) {
-                            eng:shutdown.
-                            set eng:gimbal:lock to true.
-                            eng:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
-                        }
-                        set x to x + 1.
-                    }
-                    set x to 1.
-                    when time:seconds > ShutdownTime + 0.08 then 
-                        for eng in BoosterSingleEnginesRC {
-                            if x = 1 or x = 2 or x = 3 or x = 5 or x = 7 or x = 9 or x = 11 or x = 13 or (NrCounterEngine:contains(x) and CounterEngine) {}
-                            else if eng:hassuffix("activate") and not NrCounterEngine:contains(x) {
-                                eng:shutdown.
-                                set eng:gimbal:lock to true.
-                                eng:getmodule("ModuleSEPRaptor"):DoAction("toggle actuate out", true).
-                            }
-                            set x to x + 1.
-                        }
-                }
+            } else {
+
             }
         }
         else {
@@ -3940,6 +3849,7 @@ function CatchGuidance {
             local velocityErrorPlan is eT*(cruiseSpeedPlan - vc) - vPer.
             local urgency is min(1, (velocityErrorPlan:mag/cgTauVhCalm)/availableHorizontalAccel).
             local tauVh is cgTauVhCalm - (cgTauVhCalm - cgTauVhUrgent)*urgency.
+            set DbgtauVh to tauVh.
             local vcP  is max(vc, 0).
             local aNeed is vcP^2/(2*max(D, 0.1)).
             if not cgHBrakeL and vc > 0 and aNeed >= cgHLatchFrac*aHf set cgHBrakeL to true.
@@ -3976,13 +3886,14 @@ function CatchGuidance {
             }
         } else {
             local tauVh is cgTauVhCalm.
+            set DbgtauVh to cgTauVhCalm.
             set aH to -vH/tauVh.
             set cgLogValues["B_tauVh"] to round(tauVh, 2).
             if logDue set cgLogValues["B_branch"] to "AT".
         }
         local dragCompensation is vH*(DragDecel/max(vel:mag, 1)).
         set aH to aH + dragCompensation.
-        if defined tauVh set cgTauvH to tauVh.
+        set cgTauvH to DbgtauVh.
 
         set aThr to upV*aZnet + aH + upV*gMag - dVec.
 
@@ -3999,7 +3910,7 @@ function CatchGuidance {
             set cgLogValues["B_brake"]  to choose 1 if cgBraking else 0.
             set cgLogValues["B_term"]   to choose 1 if cgTerminal else 0.
             set cgLogValues["B_tauH"]   to round(tauH, 2).
-            set cgLogValues["B_tauVh"]  to round(tauVh, 2).
+            set cgLogValues["B_tauVh"]  to round(DbgtauVh, 2).
             set cgLogValues["B_aHf"]    to round(aHf, 3).
             set cgLogValues["B_hLatch"] to choose 1 if cgHBrakeL else 0.
             set cgLogValues["B_aHDemX"] to round(vdot(aH2, logAxisAlong), 3).
@@ -4795,8 +4706,18 @@ function PollUpdate {
                 else if (inactiveCount > 2 and not RSS) or inactiveCount > 3 set GE to false.
                 else set GE to true.
                 if BoosterSingleEnginesRC[0]:hassuffix("activate") and BoosterSingleEnginesRC[1]:hassuffix("activate") and BoosterSingleEnginesRC[2]:hassuffix("activate") {
-                    if BoosterSingleEnginesRC[0]:thrust < 60*Scale or BoosterSingleEnginesRC[1]:thrust < 60*Scale or BoosterSingleEnginesRC[2]:thrust < 60*Scale 
+                    if BoosterSingleEnginesRC[0]:thrust < 60*Scale {
                         set CounterEngine to true.
+                        set ctr0fail to true.
+                    }
+                    else if BoosterSingleEnginesRC[1]:thrust < 60*Scale {
+                        set CounterEngine to true.
+                        set ctr1fail to true.
+                    }
+                    else if BoosterSingleEnginesRC[2]:thrust < 60*Scale {
+                        set CounterEngine to true.
+                        set ctr2fail to true.
+                    }
                 }
                 else set CounterEngine to true.
             } else if MiddleEnginesShutdown {
