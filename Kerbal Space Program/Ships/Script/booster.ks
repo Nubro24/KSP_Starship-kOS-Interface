@@ -3982,7 +3982,7 @@ function CatchGuidance {
         }
         local dragCompensation is vH*(DragDecel/max(vel:mag, 1)).
         set aH to aH + dragCompensation.
-        set cgTauvH to tauVh.
+        if defined tauVh set cgTauvH to tauVh.
 
         set aThr to upV*aZnet + aH + upV*gMag - dVec.
 
