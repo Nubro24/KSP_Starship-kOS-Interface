@@ -2243,10 +2243,10 @@ set slFlipPredWMin to 15.    // [deg/s] ... = remaining angle / max(closing rate
 set slFlipTMax  to 8*Scale^0.4.        // [s]    hand over to SteeringManager after this flip time at the latest
 set slFlipSign  to 1.
 set slFlipGimbRef to 15.     // [deg]  the flip was tuned with this max gimbal (Stock + RSS logs: ±15°); a larger gimbal (measured at the flip start)
-                             //        is scaled down in the flip pitch input, so the flip turns as tuned
 set slGimbMax  to 0.         // [deg]  measured max gimbal: range·limit of the SL engines at the flip start (log)
-set slGimbOut  to 0.         // [deg]  measured deflection at the flip start, engines still actuated out (log, to compare with slGimbMax)
-set slFlipGimbK to 1.        // [-]    flip pitch input scale = slFlipGimbRef/slGimbMax (<= 1)
+set slFlipGimbK to 1.        // [-]    flip pitch input scale: tuned authority / authority at full input (<= 1)
+set slActuateMax to 15.      // [deg]  full actuate-out travel of the SEP Raptor
+set slActuateTxt to "".      // per engine: actuate-out angle toward the CoM set before the flip (log)
 set slFlipE     to 0.        // [deg]  flip: remaining pitch angle (log)
 set slFlipEY    to 0.        // [deg]  flip: target out of the flip plane (log)
 set slQY        to 0.        // [deg/s] flip: filtered body yaw rate
@@ -2280,7 +2280,6 @@ set slEndHeight to 1.5*Scale.
 set slFloor     to -1.
 set slGateH     to 1.0*ShipHeight. // [m]   the burn ends this far above slEndHeight (the aft is then still above the arms) ... (0 = burn straight to slEndHeight)
 set slGateVS    to 8*Scale^0.5. // [m/s]  ... sinking at this speed; below, the reference sinks with constant decel to -CatchVS at slEndHeight
-                                 //         (Dec-18 Stock v31: straight burn passed the arms with the aft at ~20 m/s, 8 m/s horizontal, lost an aft flap)
 set slTCatch    to 0.            // [s]    time left to slEndHeight on the reference (burn + gate segment)
 set slHBrakeK  to 0.64*Scale^0.5.     // [-]   horizontal: braking curve with this share of g·tan(slTiltMin) (what the tilt cone surely gives near the tower)
 set slHTauP    to 1.9*Scale^0.32.   // [s]  ... close in: wanted closing speed = distance / slHTauP 
@@ -2325,7 +2324,7 @@ set slGoSimD   to 0.         // [m]    distance (toward the aim) until vertical 
 set slGoSimT   to 0.         // [s]    ... and the time it takes
 set slBrkPipe  to v(0,0,0).  // [m/s]  BRK: speed still added until the nose is back up and not turning (log)
 set slBrkTauVMin to 2.5*Scale^0.2. // [s] BRK: speed loop at least this slow (the thrust follows the command 1.0-1.7 s late, Dec-18 Stock)
-set slBrkKickK to 0.57*Scale. // [s²]   gimbal kick: thrust tilt = nose tilt - slBrkKickK·(nose angular accel) (Dec-18 Stock fit, 3 flights: 0.54-0.59; ~ length/accel, RSS not measured)
+set slBrkKickK to 0.57*Scale. // [s²]   gimbal kick: thrust tilt = nose tilt - slBrkKickK·(nose angular accel) 
                               //         GO plan and BRK prediction: every change of the nose tip rate kicks the speed by -aZ·slBrkKickK·Δtip'
                               //         (start and stop of a turn cancel in speed, not in distance)
 set slBrkHMaxK to 2.         // [-]    BRK: horizontal accel at most this × aB (0 = only the tilt cone and the unwind time)
@@ -2572,7 +2571,7 @@ function slLogHead {
         if reLogClear and exists(slLogFile) deletepath(slLogFile).
         LOG ("# LandBurn log " + timestamp():calendar + " " + timestamp():clock + " | body " + body:name + " | Scale " + Scale + " | mass " + round(ship:mass,1) + " t | ShipHeight " + round(ShipHeight,1) + " | MZHeight " + round(MZHeight,1) + " | TargetOLM " + TargetOLM + " | CatchVS " + CatchVS + " | ThrottleMin " + ThrottleMin
             + " | FlipThrMin " + slFlipThrMin + " | FlipTWRMax " + slFlipTWRMax + " | FlipTCorr " + slFlipTCorr + " | FlipTCMin " + slFlipTCMin + " | FlipXLong " + round(slFlipXLong,1) + " | Lead " + slLead + " | DistTau " + slDistTau + " | DistGainV " + slDistGainV + " | DistGainH " + slDistGainH
-            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | BrkTauV " + round(max(slHTauV, slBrkTauVMin),2) + " | BrkWLag " + slBrkWLag + " | BrkKickK " + round(slBrkKickK,2) + " | BrkTDelay " + slBrkTDelay + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto + " | Gimb " + round(slGimbMax, 1) + " deg (out " + round(slGimbOut, 1) + ", flip x" + round(slFlipGimbK, 2) + " to " + slFlipGimbRef + ")"
+            + " | HBrakeK " + slHBrakeK + " | HTauP " + round(slHTauP,2) + " | HTauV " + round(slHTauV,2) + " | BrkTauV " + round(max(slHTauV, slBrkTauVMin),2) + " | BrkWLag " + slBrkWLag + " | BrkKickK " + round(slBrkKickK,2) + " | BrkTDelay " + slBrkTDelay + " | HLag " + round(slHLag,2) + "/" + round(slHLagAway,2) + " | TiltMin " + slTiltMin + " | TiltMax " + slTiltMax + " | TiltH " + slTiltH + " | TermTauV " + slTermTauV + " | TrimTau/Max " + slTrimTau + "/" + slTrimMax + " | HoldR " + slHoldR + "/" + slHoldTMax + "s" + " | TgoK " + slTgoK + " | HNeedK " + slHNeedK + " | HNeedTilt " + slHNeedTilt + " | GimbModel " + slGimbModel + " | GimbAuto " + slGimbAuto + " | Gimb " + round(slGimbMax, 1) + " deg (flip x" + round(slFlipGimbK, 2) + " to " + slFlipGimbRef + ")"
             + " | HandAng " + slHandAng + " | FlipYawT " + slFlipYawT + " | FlipYawSign " + slFlipYawSign + " | FlipRollSign " + slFlipRollSign + " | FlipLead " + slFlipLead + " | FlipAd " + slFlipAdLo + "-" + slFlipAdHi + " | FlipPredMax " + slFlipPredMax + " | Gate " + round(slGateH, 1) + " m @ " + round(slGateVS, 1) + " m/s | SlewW " + slSlewW + "/" + slSlewWHi + " | LngLatOffset " + round(LngLatOffset,1) + " | ipu " + config:ipu) to slLogFile.
         LOG "t,phase,alt,radar,hArms,dz,vz,S,x,y,vx,vy,xLz,yLz,tgo,thr,thrPlan,cap,aMax,aCmdX,aCmdY,aCmdZ,aThrX,aThrY,aThrZ,hMax,tiltLim,cmdTiltX,cmdTiltY,fwdTiltX,fwdTiltY,thrTiltX,thrTiltY,thrAcc,dX,dY,dZ,fX,fY,fZ,fTop,fStar,thrTop,thrStar,gimbP,gimbY,gSign,gCorr,flipE,flipW,flipQ,ctlP,errP,errY,errR,lngErr,latErr,LSE,abort,vDesX,vDesY,dropOk,nEng,flipEY,ctlY,flipAR,flipTA,flipER,ctlR,hold,hLook,tAxOff,trimX,trimY,tauV,ffX,ffY,arms,hPh,goErr,brkLag,brkSlow,goRet,goSimT,pipe,pipeX,pipeY,vrtX,vrtY,tCatch,hRef" to slLogFile.
     }
@@ -11164,7 +11163,7 @@ function InsertionBurn {
         set InsOffsetAngle to vang(ship:position - SLEngines[InsertEngNr]:position, facing:forevector).
         lock InsBVec to InsDVVec * AngleAxis(InsOffsetAngle, up:vector).
         if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
-        if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:getmodule("ModuleSEPRaptor"):setfield("actuate limit", 100 * InsOffsetAngle / 11).
+        if SLEngines[InsertEngNr]:hassuffix("activate") SLEngines[InsertEngNr]:getmodule("ModuleSEPRaptor"):setfield("actuate limit", 100 * InsOffsetAngle / slActuateTravel(SLEngines[InsertEngNr]:getmodule("ModuleSEPRaptor"))).
         if InsertEngNr = 0 set InsRoll to 0.
         else if InsertEngNr = 1 set InsRoll to -120.
         else if InsertEngNr = 2 set InsRoll to 120.
@@ -14042,17 +14041,18 @@ function ReEntryAndLand {
             }
         }
         when RadarAlt < FlipAltitude + abs(verticalSpeed*2) then {
+            set slActuateTxt to "".
             if SLEngines[2]:hassuffix("activate") { 
                 SLEngines[2]:activate.
-                SLEngines[2]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+                slActuateCoM(SLEngines[2]).
             }
             when RadarAlt < FlipAltitude + abs(verticalSpeed*1.2) then if SLEngines[1]:hassuffix("activate") {
                 SLEngines[1]:activate.
-                SLEngines[1]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+                slActuateCoM(SLEngines[1]).
             }
             when RadarAlt < FlipAltitude + abs(verticalSpeed*0.7) then if SLEngines[0]:hassuffix("activate") {
                 SLEngines[0]:activate.
-                SLEngines[0]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
+                slActuateCoM(SLEngines[0]).
             }
             if ship:body:atm:sealevelpressure < 0.5 ActivateEngines(1).
         }
@@ -15153,10 +15153,7 @@ function ReGuidUpdate {
                 ShipLandInit().
                 when true then { ShipLandGuidance(). return slGActive. }
                 lock throttle to slThrot. 
-                for raptor in SLEngines {
-                    if raptor:hassuffix("activate")
-                        raptor:getmodule("ModuleSEPRaptor"):doaction("disable actuate out", true).
-                }
+                for raptor in SLEngines { slActuateOff(raptor). }                 // back to centre when the flip control takes over
             }
 
             if ship:body:atm:sealevelpressure > 0.5 {
@@ -15537,11 +15534,59 @@ function ClosingAngle {
 
 
 
+function slActuateCoM {  // actuate out just so far that the engine's thrust passes through the CoM: no torque while only some engines burn
+    // (as the single-engine insertion / deorbit burns). Dec-25 RSS v36: full actuate out on the lit engine -> no flip rotation for the first 0.3 s;
+    // before actuate out existed the 1-2 lit engines of the stagger pushed off-axis.
+    parameter actEng.
+    if not actEng:hassuffix("activate") return.
+    if not actEng:hasmodule("ModuleSEPRaptor") return.
+    local actMod is actEng:getmodule("ModuleSEPRaptor").
+    local actAngle is vang(ship:position - actEng:position, facing:forevector).          // [deg] engine -> CoM vs the ship axis (ship:position = CoM)
+    local actTravel is slActuateTravel(actMod).                                      // [deg]
+    local actLim is min(100, max(0, 100*actAngle/actTravel)).                         // [%]
+    if actMod:hasfield("actuate limit") actMod:setfield("actuate limit", actLim).
+    if actMod:hasaction("enable actuate out") actMod:doaction("enable actuate out", true).
+    set slActuateTxt to slActuateTxt + round(actAngle, 1) + "° (" + round(actLim) + "% of " + round(actTravel, 1) + "°) ".
+}
+
+function slActuateTravel {  // [deg] full actuate-out travel: hidden field gimbalOutRange (kOS 1.6+: GETHIDDENFIELD), else slActuateMax
+    // The field is looked up by name with spaces removed and case ignored, so "gimbalOutRange" and a GUI name like "Gimbal Out Range" both match.
+    parameter travMod.
+    if not travMod:hassuffix("allhiddenfieldnames") return slActuateMax.
+    for travName in travMod:allhiddenfieldnames {
+        if travName:replace(" ", ""):tolower = "gimbaloutrange" {
+            local travVal is travMod:gethiddenfield(travName).
+            if travVal:istype("String") set travVal to travVal:tonumber(-1).
+            if travVal:istype("Scalar") { if travVal > 0 return travVal. }
+        }
+    }
+    return slActuateMax.
+}
+
+function slActuateOff {  // back to centre, actuate limit back to 100 (as after the insertion / deorbit burns)
+    parameter actEng.
+    if not actEng:hassuffix("activate") return.
+    if not actEng:hasmodule("ModuleSEPRaptor") return.
+    local actMod is actEng:getmodule("ModuleSEPRaptor").
+    if actMod:hasaction("disable actuate out") actMod:doaction("disable actuate out", true).
+    if actMod:hasfield("actuate limit") actMod:setfield("actuate limit", 100).
+}
+
+function slFlipGimbScale {  // [-] flip pitch input scale so the authority at full input is the tuned one (slFlipGimbRef gimbal)
+    // authority model of the flip (as flipAlphaU): flaps slFlipAeroA, gimbal (1 - slFlipAeroA)·thr/slFlipThrRef. The flaps follow the gimbal
+    // fraction (Fpitch = gimbal:pitchangle·FlapAuthority), so the input scale k acts on both: k·(gimb·r + flaps) = gimb + flaps, r = gimbal/ref.
+    // (Dec-25 RSS v36: plain 15/22.5 = 0.67 also cut the flaps -> flipAR 0.74-0.80 vs 0.80-0.88 tuned, flip 0.45 s late, vx 76 instead of 62 m/s, 70 m past)
+    parameter gimbThr.
+    if slFlipGimbRef <= 0 or slGimbMax <= slFlipGimbRef return 1.
+    local gimbR is slGimbMax/slFlipGimbRef.                                                              // [-]
+    local gimbShare is max(0, min(1, slFlipAeroA + (1 - slFlipAeroA)*gimbThr/slFlipThrRef) - slFlipAeroA).   // [-] gimbal part of the tuned authority
+    return min(1, (gimbShare + slFlipAeroA)/max(0.01, gimbShare*gimbR + slFlipAeroA)).
+}
+
 function ShipLandInit {
     // max gimbal before the flip: range·limit of each SL engine (the stagger has set all limits to 100; actuate out is still on, so the
     // deflection read now is the actuated-out angle, logged as a cross-check)
     set slGimbMax to 0.
-    set slGimbOut to 0.
     for gimbEng in SLEngines {
         if gimbEng:hassuffix("hasgimbal") {
             if gimbEng:hasgimbal {
@@ -15549,13 +15594,20 @@ function ShipLandInit {
                 local gimbLim is 100.
                 if gimbMod:hassuffix("limit") set gimbLim to gimbMod:limit.
                 set slGimbMax to max(slGimbMax, gimbMod:range*gimbLim/100).                                         // [deg]
-                set slGimbOut to max(slGimbOut, gimbMod:range*sqrt(gimbMod:pitchangle^2 + gimbMod:yawangle^2)).     // [deg]
             }
         }
     }
-    set slFlipGimbK to 1.
-    if slFlipGimbRef > 0 and slGimbMax > slFlipGimbRef set slFlipGimbK to slFlipGimbRef/slGimbMax.
-    slLogEv("gimbal at the flip start: max " + round(slGimbMax, 1) + " deg (range·limit), actuated out " + round(slGimbOut, 1) + " deg, flip pitch input x" + round(slFlipGimbK, 2) + " (tuned with " + slFlipGimbRef + " deg)").
+    set slFlipGimbK to slFlipGimbScale(slFlipThr).
+    slLogEv("gimbal at the flip start: max " + round(slGimbMax, 1) + " deg (range·limit), flip pitch input x" + round(slFlipGimbK, 2) + " (tuned with " + slFlipGimbRef + " deg)").
+    if slActuateTxt <> "" slLogEv("actuate out toward the CoM before ignition (engines 2, 1, 0): " + slActuateTxt).
+    if SLEngines:length > 0 {
+        if SLEngines[0]:hasmodule("ModuleSEPRaptor") {
+            local logSep is SLEngines[0]:getmodule("ModuleSEPRaptor").
+            slLogEv("ModuleSEPRaptor fields: " + logSep:allfieldnames:join(", ")).
+            if logSep:hassuffix("allhiddenfieldnames") slLogEv("ModuleSEPRaptor hidden fields: " + logSep:allhiddenfieldnames:join(", ")).
+            else slLogEv("ModuleSEPRaptor hidden fields: not readable (kOS < 1.6), actuate travel " + slActuateMax + " deg from the knob").
+        }
+    }
     set slPhase      to "FLIP".
     set slTerminal   to false.
     set slBInit      to false.
@@ -16037,6 +16089,7 @@ function ShipLandGuidance {
         set flipAlphaU to flipAlphaU*min(slFlipAdHi, max(slFlipAdLo, slFlipARatio)).
         local wRef is sE*min(slFlipWMax, sqrt(2*slFlipKA*flipAlphaU*eL)).           // [deg/s] signed: also brings it back after an overshoot
         local flipPitchIn is min(1, max(-1, slFlipKw*(wRef - slW))).
+        set slFlipGimbK to slFlipGimbScale(slThrot).
         set ship:control:pitch to slFlipSign*flipPitchIn*slFlipGimbK.          // same gimbal deflection as the tuned ship (slFlipUPrev stays unscaled:
                                                                              // the authority measurement then sees the tuned authority, flipAR ≈ 0.85)
         set slFlipUPrev to flipPitchIn.
@@ -18310,7 +18363,7 @@ function PerformBurn {
             set OffsetAngle to vang(ship:position - SLEngines[DeOrbitEngNr]:position, facing:forevector).
             lock BVec to nextnode:burnvector * AngleAxis(OffsetAngle, up:vector).
             if SLEngines[DeOrbitEngNr]:hassuffix("activate") SLEngines[DeOrbitEngNr]:getmodule("ModuleSEPRaptor"):doaction("enable actuate out", true).
-            if SLEngines[DeOrbitEngNr]:hassuffix("activate") SLEngines[DeOrbitEngNr]:getmodule("ModuleSEPRaptor"):setfield("actuate limit", 100 * OffsetAngle / 11).
+            if SLEngines[DeOrbitEngNr]:hassuffix("activate") SLEngines[DeOrbitEngNr]:getmodule("ModuleSEPRaptor"):setfield("actuate limit", 100 * OffsetAngle / slActuateTravel(SLEngines[DeOrbitEngNr]:getmodule("ModuleSEPRaptor"))).
             if DeOrbitEngNr = 0 set DeOrbitRoll to 0.
             else if DeOrbitEngNr = 1 set DeOrbitRoll to -120.
             else if DeOrbitEngNr = 2 set DeOrbitRoll to 120.

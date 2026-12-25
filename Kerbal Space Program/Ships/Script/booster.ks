@@ -3283,15 +3283,20 @@ function Boostback {
             //CounterEngine NrCounterEngine ctr0fail ctr1fail ctr2fail 
             if BoosterType:contains("Block3") {
                 if not CounterEngine {
-                    if BoosterSingleEnginesRC[4]:hassuffix("activate") BoosterSingleEnginesRC[4]:shutdown.
-                    if BoosterSingleEnginesRC[6]:hassuffix("activate") BoosterSingleEnginesRC[6]:shutdown.
-                    if BoosterSingleEnginesRC[9]:hassuffix("activate") BoosterSingleEnginesRC[9]:shutdown.
-                    if BoosterSingleEnginesRC[11]:hassuffix("activate") BoosterSingleEnginesRC[11]:shutdown.
+                    if BoosterSingleEnginesRC[4]:hassuffix("activate") {BoosterSingleEnginesRC[4]:shutdown. set BoosterSingleEnginesRC[4]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[6]:hassuffix("activate") {BoosterSingleEnginesRC[6]:shutdown. set BoosterSingleEnginesRC[6]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[9]:hassuffix("activate") {BoosterSingleEnginesRC[9]:shutdown. set BoosterSingleEnginesRC[9]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[11]:hassuffix("activate") {BoosterSingleEnginesRC[11]:shutdown. set BoosterSingleEnginesRC[11]:gimbal:lock to true.}
                     wait 0.
-                    if BoosterSingleEnginesRC[3]:hassuffix("activate") BoosterSingleEnginesRC[3]:shutdown.
-                    if BoosterSingleEnginesRC[7]:hassuffix("activate") BoosterSingleEnginesRC[7]:shutdown.
-                    if BoosterSingleEnginesRC[8]:hassuffix("activate") BoosterSingleEnginesRC[8]:shutdown.
-                    if BoosterSingleEnginesRC[12]:hassuffix("activate") BoosterSingleEnginesRC[12]:shutdown.
+                    if BoosterSingleEnginesRC[3]:hassuffix("activate") {BoosterSingleEnginesRC[3]:shutdown. set BoosterSingleEnginesRC[3]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[7]:hassuffix("activate") {BoosterSingleEnginesRC[7]:shutdown. set BoosterSingleEnginesRC[7]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[8]:hassuffix("activate") {BoosterSingleEnginesRC[8]:shutdown. set BoosterSingleEnginesRC[8]:gimbal:lock to true.}
+                    if BoosterSingleEnginesRC[12]:hassuffix("activate") {BoosterSingleEnginesRC[12]:shutdown. set BoosterSingleEnginesRC[12]:gimbal:lock to true.}
+                    when time:seconds > ShutdownTime + 3 and airspeed < 3*Scale or verticalSpeed > -2*Scale then {
+                        if BoosterSingleEnginesRC[5]:hassuffix("activate") {BoosterSingleEnginesRC[5]:shutdown. set BoosterSingleEnginesRC[5]:gimbal:lock to true.}
+                        if BoosterSingleEnginesRC[10]:hassuffix("activate") {BoosterSingleEnginesRC[10]:shutdown. set BoosterSingleEnginesRC[10]:gimbal:lock to true.}
+                        set downToThree to true.
+                    }
                 }
             } else {
 
@@ -3834,7 +3839,7 @@ function CatchGuidance {
 
         // --- horizontal: closing-speed profile ---
         local D   is rH:mag.
-        local aHf is gMag*tan(cgHBrakeFrac*cgTiltMin).
+        local aHf is cgHBrakeFrac*(aZnet + gMag)*tan(cgTiltMin).
         local tauP is sqrt(cgDLin/(2*aHf)).
         local aH  is v(0,0,0).
         if D > 0.05 {
@@ -3861,7 +3866,12 @@ function CatchGuidance {
                 set aAlong to -vcP/tauP + (D/tauP - vc)/tauVh.
                 set logBranch to choose "FIN" if vc > 0 else "BACK".
             } else if cgHBrakeL {
-                set aAlong to -aNeed.
+                local latchSpeedBrake is sqrt(2*cgHLatchFrac*aHf*D).
+                local discBrake is (aHf*tauH)^2 - 2*aHf*D.
+                local cruiseSpeedBrake is choose aHf*tauH - sqrt(discBrake) if discBrake > 0 else latchSpeedBrake.
+                set cruiseSpeedBrake to min(cruiseSpeedBrake, latchSpeedBrake).
+                local cruiseCommandBrake is min((cruiseSpeedBrake - vc)/tauVh, (1 - cgHLatchFrac)*aHf).
+                set aAlong to max(-aNeed, cruiseCommandBrake).
                 set logBranch to "BRK".
             } else {
                 local latchSpeed is sqrt(2*cgHLatchFrac*aHf*D).
