@@ -2208,6 +2208,56 @@ function reXEndPlan {      // handover x of a plan: inside the turn if the turn 
 }
 
 
+
+function slActuateCoM {  // actuate out just so far that the engine's thrust passes through the CoM: no torque while only some engines burn
+    // (as the single-engine insertion / deorbit burns). Dec-25 RSS v36: full actuate out on the lit engine -> no flip rotation for the first 0.3 s;
+    // before actuate out existed the 1-2 lit engines of the stagger pushed off-axis.
+    parameter actEng.
+    if not actEng:hassuffix("activate") return.
+    if not actEng:hasmodule("ModuleSEPRaptor") return.
+    local actMod is actEng:getmodule("ModuleSEPRaptor").
+    local actAngle is vang(ship:position - actEng:position, facing:forevector).          // [deg] engine -> CoM vs the ship axis (ship:position = CoM)
+    local actTravel is slActuateTravel(actMod).                                      // [deg]
+    local actLim is min(100, max(0, 100*actAngle/actTravel)).                         // [%]
+    if actMod:hasfield("actuate limit") actMod:setfield("actuate limit", actLim).
+    if actMod:hasaction("enable actuate out") actMod:doaction("enable actuate out", true).
+    set slActuateTxt to slActuateTxt + round(actAngle, 1) + "° (" + round(actLim) + "% of " + round(actTravel, 1) + "°) ".
+}
+
+function slActuateTravel {  // [deg] full actuate-out travel: hidden field gimbalOutRange (kOS 1.6+: GETHIDDENFIELD), else slActuateMax
+    // The field is looked up by name with spaces removed and case ignored, so "gimbalOutRange" and a GUI name like "Gimbal Out Range" both match.
+    parameter travMod.
+    if not travMod:hassuffix("allhiddenfieldnames") return slActuateMax.
+    for travName in travMod:allhiddenfieldnames {
+        if travName:replace(" ", ""):tolower = "gimbaloutrange" {
+            local travVal is travMod:gethiddenfield(travName).
+            if travVal:istype("String") set travVal to travVal:tonumber(-1).
+            if travVal:istype("Scalar") { if travVal > 0 return travVal. }
+        }
+    }
+    return slActuateMax.
+}
+
+function slActuateOff {  // back to centre, actuate limit back to 100 (as after the insertion / deorbit burns)
+    parameter actEng.
+    if not actEng:hassuffix("activate") return.
+    if not actEng:hasmodule("ModuleSEPRaptor") return.
+    local actMod is actEng:getmodule("ModuleSEPRaptor").
+    if actMod:hasaction("disable actuate out") actMod:doaction("disable actuate out", true).
+    if actMod:hasfield("actuate limit") actMod:setfield("actuate limit", 100).
+}
+
+function slFlipGimbScale {  // [-] flip pitch input scale so the authority at full input is the tuned one (slFlipGimbRef gimbal)
+    // authority model of the flip (as flipAlphaU): flaps slFlipAeroA, gimbal (1 - slFlipAeroA)·thr/slFlipThrRef. The flaps follow the gimbal
+    // fraction (Fpitch = gimbal:pitchangle·FlapAuthority), so the input scale k acts on both: k·(gimb·r + flaps) = gimb + flaps, r = gimbal/ref.
+    parameter gimbThr.
+    if slFlipGimbRef <= 0 or slGimbMax <= slFlipGimbRef return 1.
+    local gimbR is slGimbMax/slFlipGimbRef.                                                              // [-]
+    local gimbShare is max(0, min(1, slFlipAeroA + (1 - slFlipAeroA)*gimbThr/slFlipThrRef) - slFlipAeroA).   // [-] gimbal part of the tuned authority
+    return min(1, (gimbShare + slFlipAeroA)/max(0.01, gimbShare*gimbR + slFlipAeroA)).
+}
+
+
 // ---------- CG tuning ----------
 set slThrMargin to 0.05.     // [-]    upper replan band
 set slFlipThr   to 0.6.     // [-]    throttle during the flip (fixed, only with slFlipThrAuto false; start value otherwise)
@@ -2307,8 +2357,6 @@ set slGoPast   to 0.5*Scale.   // [m]    GO aims the stop of the vertical ship t
 set slBrkW     to 8.         // [deg/s] planned tilt-over from the held tilt to the braking tilt (slew cap only for that, when GO ends at the aim point)
 set slBrkWLag  to 14.        // [deg/s] how fast the NOSE turns (GO plan, BRK prediction, curve lag, tilt cap; the BRK command slews no faster)
 set slBrkTDelay to 1.3.      // [s]    nose model: holds this long, then turns at the command rate (brkW) - fitted on the time to vertical after GO -> BRK
-                             //        (Dec-18, command at 14°/s: Stock 25.5° in 3.2 s -> 1.38 s, RSS 33.3° in 3.7 s -> 1.31 s;
-                             //         measured start 0.7-1.0 s, then 10-12°/s: the nose lags the shaped command)
 set slBrkSlow  to false.     // the slow tilt-over is running
 set slBrkWRet  to 6.         // [deg/s] back to vertical at the end of the brake (the decel ramps aB -> 0 meanwhile)
 set slBrkTauEnd to 0.6.      // [s]    last metres: speed at most distance / this
@@ -15532,56 +15580,6 @@ function ClosingAngle {
     return round(angle,1).
 }
 
-
-
-function slActuateCoM {  // actuate out just so far that the engine's thrust passes through the CoM: no torque while only some engines burn
-    // (as the single-engine insertion / deorbit burns). Dec-25 RSS v36: full actuate out on the lit engine -> no flip rotation for the first 0.3 s;
-    // before actuate out existed the 1-2 lit engines of the stagger pushed off-axis.
-    parameter actEng.
-    if not actEng:hassuffix("activate") return.
-    if not actEng:hasmodule("ModuleSEPRaptor") return.
-    local actMod is actEng:getmodule("ModuleSEPRaptor").
-    local actAngle is vang(ship:position - actEng:position, facing:forevector).          // [deg] engine -> CoM vs the ship axis (ship:position = CoM)
-    local actTravel is slActuateTravel(actMod).                                      // [deg]
-    local actLim is min(100, max(0, 100*actAngle/actTravel)).                         // [%]
-    if actMod:hasfield("actuate limit") actMod:setfield("actuate limit", actLim).
-    if actMod:hasaction("enable actuate out") actMod:doaction("enable actuate out", true).
-    set slActuateTxt to slActuateTxt + round(actAngle, 1) + "° (" + round(actLim) + "% of " + round(actTravel, 1) + "°) ".
-}
-
-function slActuateTravel {  // [deg] full actuate-out travel: hidden field gimbalOutRange (kOS 1.6+: GETHIDDENFIELD), else slActuateMax
-    // The field is looked up by name with spaces removed and case ignored, so "gimbalOutRange" and a GUI name like "Gimbal Out Range" both match.
-    parameter travMod.
-    if not travMod:hassuffix("allhiddenfieldnames") return slActuateMax.
-    for travName in travMod:allhiddenfieldnames {
-        if travName:replace(" ", ""):tolower = "gimbaloutrange" {
-            local travVal is travMod:gethiddenfield(travName).
-            if travVal:istype("String") set travVal to travVal:tonumber(-1).
-            if travVal:istype("Scalar") { if travVal > 0 return travVal. }
-        }
-    }
-    return slActuateMax.
-}
-
-function slActuateOff {  // back to centre, actuate limit back to 100 (as after the insertion / deorbit burns)
-    parameter actEng.
-    if not actEng:hassuffix("activate") return.
-    if not actEng:hasmodule("ModuleSEPRaptor") return.
-    local actMod is actEng:getmodule("ModuleSEPRaptor").
-    if actMod:hasaction("disable actuate out") actMod:doaction("disable actuate out", true).
-    if actMod:hasfield("actuate limit") actMod:setfield("actuate limit", 100).
-}
-
-function slFlipGimbScale {  // [-] flip pitch input scale so the authority at full input is the tuned one (slFlipGimbRef gimbal)
-    // authority model of the flip (as flipAlphaU): flaps slFlipAeroA, gimbal (1 - slFlipAeroA)·thr/slFlipThrRef. The flaps follow the gimbal
-    // fraction (Fpitch = gimbal:pitchangle·FlapAuthority), so the input scale k acts on both: k·(gimb·r + flaps) = gimb + flaps, r = gimbal/ref.
-    // (Dec-25 RSS v36: plain 15/22.5 = 0.67 also cut the flaps -> flipAR 0.74-0.80 vs 0.80-0.88 tuned, flip 0.45 s late, vx 76 instead of 62 m/s, 70 m past)
-    parameter gimbThr.
-    if slFlipGimbRef <= 0 or slGimbMax <= slFlipGimbRef return 1.
-    local gimbR is slGimbMax/slFlipGimbRef.                                                              // [-]
-    local gimbShare is max(0, min(1, slFlipAeroA + (1 - slFlipAeroA)*gimbThr/slFlipThrRef) - slFlipAeroA).   // [-] gimbal part of the tuned authority
-    return min(1, (gimbShare + slFlipAeroA)/max(0.01, gimbShare*gimbR + slFlipAeroA)).
-}
 
 function ShipLandInit {
     // max gimbal before the flip: range·limit of each SL engine (the stagger has set all limits to 100; actuate out is still on, so the
