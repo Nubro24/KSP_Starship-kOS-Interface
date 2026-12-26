@@ -3299,22 +3299,22 @@ function Boostback {
                 }
                 else {
                     if ctr0fail {
-                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,6,10).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,9,12).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,8,11).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,7,11).
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[3]:thrust > 42*Scale and BoosterSingleEnginesRC[6]:thrust > 42*Scale and BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(3,6,10).}
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale and BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(5,9,12).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[8]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(4,8,11).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[7]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(4,7,11).}
                     }
                     if ctr1fail {
-                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,8,12).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(4,6,10).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,7,11).
-                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") set MidEngCfg to list(3,6,9).
+                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[8]:thrust > 42*Scale and BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(5,8,12).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[6]:thrust > 42*Scale and BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(4,6,10).}
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[7]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(5,7,11).}
+                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") {if BoosterSingleEnginesRC[3]:thrust > 42*Scale and BoosterSingleEnginesRC[6]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale set MidEngCfg to list(3,6,9).}
                     }
                     if ctr2fail {
-                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,7,10).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,9,11).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(4,8,10).
-                        else if BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(6,9,12).
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[3]:thrust > 42*Scale and BoosterSingleEnginesRC[7]:thrust > 42*Scale and BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(3,7,10).}
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(5,9,11).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[8]:thrust > 42*Scale and BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(4,8,10).}
+                        else if BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[6]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale and BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(6,9,12).}
                     }
                 }
             } else if Bl3LndProf {
@@ -3336,22 +3336,22 @@ function Boostback {
                 }
                 else {
                     if ctr0fail {
-                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,6,10).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(4,8,12).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,9,12).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,7,11).
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[3]:thrust > 42*Scale and BoosterSingleEnginesRC[6]:thrust > 42*Scale and BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(3,6,10).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[8]:thrust > 42*Scale and BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(4,8,12).}
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale and BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(5,9,12).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[7]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(4,7,11).}
                     }
                     if ctr1fail {
-                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,8,12).
-                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") set MidEngCfg to list(3,6,9).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,7,11).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(4,7,10).
+                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[8]:thrust > 42*Scale and BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(5,8,12).}
+                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") {if BoosterSingleEnginesRC[3]:thrust > 42*Scale and BoosterSingleEnginesRC[6]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale set MidEngCfg to list(3,6,9).}
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[7]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(5,7,11).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[7]:thrust > 42*Scale and BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(4,7,10).}
                     }
                     if ctr2fail {
-                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(5,9,11).
-                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(3,7,10).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(4,8,11).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") set MidEngCfg to list(5,9,12).
+                        if BoosterSingleEnginesRC[5]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(5,9,11).}
+                        else if BoosterSingleEnginesRC[3]:hassuffix("activate") and BoosterSingleEnginesRC[7]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[3]:thrust > 42*Scale and BoosterSingleEnginesRC[7]:thrust > 42*Scale and BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(3,7,10).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") and BoosterSingleEnginesRC[8]:hassuffix("activate") and BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale and BoosterSingleEnginesRC[8]:thrust > 42*Scale and BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(4,8,11).}
+                        else if BoosterSingleEnginesRC[6]:hassuffix("activate") and BoosterSingleEnginesRC[9]:hassuffix("activate") and BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[6]:thrust > 42*Scale and BoosterSingleEnginesRC[9]:thrust > 42*Scale and BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(6,9,12).}
                     }
                 }
             } else {
@@ -3370,19 +3370,19 @@ function Boostback {
                 }
                 else {
                     if ctr0fail {
-                        if BoosterSingleEnginesRC[3]:hassuffix("activate") set MidEngCfg to list(3).
-                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") set MidEngCfg to list(4).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") set MidEngCfg to list(12).
+                        if BoosterSingleEnginesRC[3]:hassuffix("activate") {if BoosterSingleEnginesRC[3]:thrust > 42*Scale set MidEngCfg to list(3).}
+                        else if BoosterSingleEnginesRC[4]:hassuffix("activate") {if BoosterSingleEnginesRC[4]:thrust > 42*Scale set MidEngCfg to list(4).}
+                        else if BoosterSingleEnginesRC[12]:hassuffix("activate") {if BoosterSingleEnginesRC[12]:thrust > 42*Scale set MidEngCfg to list(12).}
                     }
                     if ctr1fail {
-                        if BoosterSingleEnginesRC[6]:hassuffix("activate") set MidEngCfg to list(6).
-                        else if BoosterSingleEnginesRC[7]:hassuffix("activate") set MidEngCfg to list(7).
-                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") set MidEngCfg to list(5).
+                        if BoosterSingleEnginesRC[6]:hassuffix("activate") {if BoosterSingleEnginesRC[6]:thrust > 42*Scale set MidEngCfg to list(6).}
+                        else if BoosterSingleEnginesRC[7]:hassuffix("activate") {if BoosterSingleEnginesRC[7]:thrust > 42*Scale set MidEngCfg to list(7).}
+                        else if BoosterSingleEnginesRC[5]:hassuffix("activate") {if BoosterSingleEnginesRC[5]:thrust > 42*Scale set MidEngCfg to list(5).}
                     }
                     if ctr2fail {
-                        if BoosterSingleEnginesRC[10]:hassuffix("activate") set MidEngCfg to list(10).
-                        else if BoosterSingleEnginesRC[9]:hassuffix("activate") set MidEngCfg to list(9).
-                        else if BoosterSingleEnginesRC[11]:hassuffix("activate") set MidEngCfg to list(11).
+                        if BoosterSingleEnginesRC[10]:hassuffix("activate") {if BoosterSingleEnginesRC[10]:thrust > 42*Scale set MidEngCfg to list(10).}
+                        else if BoosterSingleEnginesRC[9]:hassuffix("activate") {if BoosterSingleEnginesRC[9]:thrust > 42*Scale set MidEngCfg to list(9).}
+                        else if BoosterSingleEnginesRC[11]:hassuffix("activate") {if BoosterSingleEnginesRC[11]:thrust > 42*Scale set MidEngCfg to list(11).}
                     }
                 }
             }
