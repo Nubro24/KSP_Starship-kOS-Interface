@@ -3252,7 +3252,7 @@ function Boostback {
                             set BoosterRot to GetBoosterRotation().
                         
                             if SentTime + max(0.2,RadarRatio/4) < time:seconds {
-                                sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + ",10," + ArmAngle + ",true")).
+                                if RadarAlt > 0.03*BoosterHeight sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + ",10," + ArmAngle + ",true")).
                                 set SentTime to time:seconds.
                             }
                         }

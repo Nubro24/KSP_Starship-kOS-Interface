@@ -15429,14 +15429,14 @@ function ReGuidUpdate {
                                 set updateShipRot to time:seconds.
                             }
                             if SentTime + 0.25 < time:seconds {
-                                if not ShipLanded sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + ", 10," + angle + ",true")).
+                                if not ShipLanded and RadarAlt > 0.04 * ShipHeight sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + ", 10," + angle + ",true")).
                                 set SentTime to time:seconds.
                             }
                             if not ShipLanded preserve.
                         }
                             when RadarAlt <  0.03 * ShipHeight then {
                                 set curShipRot to ShipRot.
-                                sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + ",12,24,false")).
+                                sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(curShipRot, 1) + ",10,24,false")).
                                 sendMessage(Vessel(TargetOLM), ("CloseArms")).
                             }
                         if LandSomewhereElse {
