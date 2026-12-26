@@ -1261,8 +1261,8 @@ if exists("0:/BoosterFlightData.csv") {
 
 
 //catchVarIni
-set cgThrFloorA     to 0.9/Scale^1.1.
-if Bl3LndProf set cgThrLow    to 0.85.
+set cgThrFloorA     to 0.9/Scale^1.475.
+if Bl3LndProf set cgThrLow    to 0.85/Scale^1.25.
 else set cgThrLow   to 0.9.
 if Bl3LndProf set cgThrB      to 0.9 - Scale/10.
 else set cgThrB     to 0.9.
@@ -1272,7 +1272,7 @@ set cgSlew          to 6.
 set cgThrMin        to 0.33.
 set cgPhaseDrop     to 0.6.
 set cgRetroUp       to 0.14.
-set cgRetroDev      to 5.
+set cgRetroDev      to 5*Scale.
 set cgCorrGainA     to 0.3.
 set cgGateDecel     to 24.
 set cgTgoMin        to 2.
@@ -1280,6 +1280,7 @@ set cgLead          to 1.24.
 set cgTauVz         to 1.2/Scale^0.3.
 set cgTauVhCalm     to 4. 
 set cgTauVhUrgent   to 1.6.
+set cgLastHorizontalCommand to 0.
 set cgDLin          to 1*Scale.
 set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
@@ -1431,6 +1432,33 @@ function cgSolveTgo {
     return 24*dz/(6*S + sqrt(D)).
 }
 
+function cgAxisPlan {      // 1-D horizontal plan toward 0 on one tower axis
+    parameter axisPosition, axisVelocity, timeLeft, brakeDecel, tauTrack, brakeLatched.
+    local axisDistance is abs(axisPosition).
+    local towardSign is choose -1 if axisPosition > 0 else 1.
+    local closingSpeed is axisVelocity*towardSign.
+    local closingPositive is max(closingSpeed, 0).
+    local latchSpeedAxis is sqrt(2*cgHLatchFrac*brakeDecel*axisDistance).
+    local discAxis is (brakeDecel*timeLeft)^2 - 2*brakeDecel*axisDistance.
+    local cruiseSpeedAxis is choose brakeDecel*timeLeft - sqrt(discAxis) if discAxis > 0 else latchSpeedAxis.
+    set cruiseSpeedAxis to min(cruiseSpeedAxis, latchSpeedAxis).
+    local cruiseCommandAxis is min((cruiseSpeedAxis - closingSpeed)/tauTrack, (1 - cgHLatchFrac)*brakeDecel).
+    local needDecelAxis is closingPositive^2/(2*max(axisDistance, 0.1)).
+    if not brakeLatched and closingSpeed > 0 and needDecelAxis >= cgHLatchFrac*brakeDecel set brakeLatched to true.
+    local finalTau is sqrt(cgDLin/(2*brakeDecel)).
+    local axisCommand is cruiseCommandAxis.
+    local branchName is "CRU".
+    if axisDistance < cgDLin or closingSpeed <= 0 {
+        local finalSpeed is min(axisDistance/finalTau, latchSpeedAxis).
+        set axisCommand to -closingPositive/finalTau + (finalSpeed - closingSpeed)/tauTrack.
+        set branchName to choose "FIN" if closingSpeed > 0 else "BACK".
+    } else if brakeLatched {
+        set axisCommand to max(-needDecelAxis, cruiseCommandAxis).
+        set branchName to "BRK".
+    }
+    return list(axisCommand*towardSign, brakeLatched, branchName, cruiseSpeedAxis, needDecelAxis).
+}
+
 function cgLimitAngle {
     parameter vec, ref, maxAng.
     if vang(vec, ref) <= maxAng return vec.
@@ -1519,7 +1547,9 @@ function CatchGuidanceInit {
     set cgLastAtot   to v(0,0,0).
     set CatchThrot   to cgThrFloorA.
     set cgBStart     to 0.
-    set cgHBrakeL    to false.
+    set cgHBrakeAlong to false.
+    set cgHBrakeSide  to false.
+    set cgLastHorizontalCommand to 0.
     set cgLastDir    to -velocity:surface:normalized.
     set CatchSteer   to lookDirUp(-velocity:surface, RollVector).
     set cgH          to vxcl(up:vector, TheTowerHeadingVector):normalized.
@@ -3727,7 +3757,7 @@ FUNCTION SteeringCorrections {
             }
             else if LandingBurnStarted set LngCtrlPID:setpoint to 0.
             if dbactive and not LandingBurnStarted {
-                set LatCtrlPID:setpoint to 0.8*(vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/(Scale^0.6).
+                set LatCtrlPID:setpoint to 0.7*(vAng(TheTowerHeadingVector,vCrs(up:vector,ApproachVector)) - 90)/(Scale^0.6).
             }
             else if LandingBurnStarted set LatCtrlPID:setpoint to 0.
         } 
@@ -3942,72 +3972,22 @@ function CatchGuidance {
         if not (defined cgBStart) or cgBStart = 0 set cgBStart to time:seconds.
 
         // --- horizontal: closing-speed profile ---
-        local D   is rH:mag.
+        local axisAlong is vxcl(upV, -cgH):normalized.
+        local axisSide  is vcrs(upV, axisAlong):normalized.
         local aHf is cgHBrakeFrac*(aZnet + gMag)*tan(cgTiltMin).
-        local tauP is sqrt(cgDLin/(2*aHf)).
-        local aH  is v(0,0,0).
-        if D > 0.05 {
-            local eT   is -rH/D.
-            local vc   is vdot(vH, eT).
-            local vPer is vH - eT*vc.
-            local availableHorizontalAccel is max(0.1, (aZnet + gMag)*tan(tiltLim)).
-            local latchSpeedPlan is sqrt(2*cgHLatchFrac*aHf*D).
-            local discPlan is (aHf*tauH)^2 - 2*aHf*D.
-            local cruiseSpeedPlan is choose aHf*tauH - sqrt(discPlan) if discPlan > 0 else latchSpeedPlan.
-            set cruiseSpeedPlan to min(cruiseSpeedPlan, latchSpeedPlan).
-            local velocityErrorPlan is eT*(cruiseSpeedPlan - vc) - vPer.
-            local urgency is min(1, (velocityErrorPlan:mag/cgTauVhCalm)/availableHorizontalAccel).
-            local tauVh is cgTauVhCalm - (cgTauVhCalm - cgTauVhUrgent)*urgency.
-            set DbgtauVh to tauVh.
-            local vcP  is max(vc, 0).
-            local aNeed is vcP^2/(2*max(D, 0.1)).
-            if not cgHBrakeL and vc > 0 and aNeed >= cgHLatchFrac*aHf set cgHBrakeL to true.
-            set cgLogValues["B_tauVh"] to round(tauVh, 2).
+        local availableHorizontalAccel is max(0.1, (aZnet + gMag)*tan(tiltLim)).
+        local urgency is min(1, cgLastHorizontalCommand/availableHorizontalAccel).
+        local tauVh is cgTauVhCalm - (cgTauVhCalm - cgTauVhUrgent)*urgency.
+        set tauVh to max(cgTauVhUrgent, min(tauVh, tauH/2)).
 
-            local aAlong is 0.
-            local logBranch is "".
-            if D < cgDLin or vc <= 0 {
-                set aAlong to -vcP/tauP + (D/tauP - vc)/tauVh.
-                set logBranch to choose "FIN" if vc > 0 else "BACK".
-            } else if cgHBrakeL {
-                local latchSpeedBrake is sqrt(2*cgHLatchFrac*aHf*D).
-                local discBrake is (aHf*tauH)^2 - 2*aHf*D.
-                local cruiseSpeedBrake is choose aHf*tauH - sqrt(discBrake) if discBrake > 0 else latchSpeedBrake.
-                set cruiseSpeedBrake to min(cruiseSpeedBrake, latchSpeedBrake).
-                local cruiseCommandBrake is min((cruiseSpeedBrake - vc)/tauVh, (1 - cgHLatchFrac)*aHf).
-                set aAlong to max(-aNeed, cruiseCommandBrake).
-                set logBranch to "BRK".
-            } else {
-                local latchSpeed is sqrt(2*cgHLatchFrac*aHf*D).
-                local disc is (aHf*tauH)^2 - 2*aHf*D.
-                local vCr  is choose aHf*tauH - sqrt(disc) if disc > 0 else latchSpeed.
-                set vCr to min(vCr, latchSpeed).
-                set aAlong to min((vCr - vc)/tauVh, (1 - cgHLatchFrac)*aHf).
-                set logBranch to "CRU".
-                if logDue {
-                    set cgLogValues["B_vCr"]    to round(vCr, 2).
-                    set cgLogValues["B_vLatch"] to round(latchSpeed, 2).
-                }
-            }
-            set aH to eT*aAlong - vPer/tauVh.
-            if logDue {
-                set cgLogValues["B_D"]      to round(D, 2).
-                set cgLogValues["B_vc"]     to round(vc, 2).
-                set cgLogValues["B_vPer"]   to round(vdot(vPer, logAxisSide), 2).
-                set cgLogValues["B_aNeed"]  to round(aNeed, 3).
-                set cgLogValues["B_branch"] to logBranch.
-                set cgLogValues["B_aAlong"] to round(aAlong, 3).
-            }
-        } else {
-            local tauVh is cgTauVhCalm.
-            set DbgtauVh to cgTauVhCalm.
-            set aH to -vH/tauVh.
-            set cgLogValues["B_tauVh"] to round(tauVh, 2).
-            if logDue set cgLogValues["B_branch"] to "AT".
-        }
+        local planAlong is cgAxisPlan(vdot(rH, axisAlong), vdot(vH, axisAlong), tauH, aHf, tauVh, cgHBrakeAlong).
+        local planSide  is cgAxisPlan(vdot(rH, axisSide),  vdot(vH, axisSide),  tauH, aHf, tauVh, cgHBrakeSide).
+        set cgHBrakeAlong to planAlong[1].
+        set cgHBrakeSide  to planSide[1].
+        local aH is axisAlong*planAlong[0] + axisSide*planSide[0].
+        set cgLastHorizontalCommand to aH:mag.
         local dragCompensation is vH*(DragDecel/max(vel:mag, 1)).
         set aH to aH + dragCompensation.
-        set cgTauvH to DbgtauVh.
 
         set aThr to upV*aZnet + aH + upV*gMag - dVec.
 
@@ -4024,7 +4004,14 @@ function CatchGuidance {
             set cgLogValues["B_brake"]  to choose 1 if cgBraking else 0.
             set cgLogValues["B_term"]   to choose 1 if cgTerminal else 0.
             set cgLogValues["B_tauH"]   to round(tauH, 2).
-            set cgLogValues["B_tauVh"]  to round(DbgtauVh, 2).
+            set cgLogValues["B_branch"] to planAlong[2] + "/" + planSide[2].
+            set cgLogValues["B_vCr"]    to round(planAlong[3], 2).
+            set cgLogValues["B_vLatch"] to round(planSide[3], 2).
+            set cgLogValues["B_aNeed"]  to round(planAlong[4], 3).
+            set cgLogValues["B_aAlong"] to round(planAlong[0], 3).
+            set cgLogValues["B_vPer"]   to round(planSide[0], 3).
+            set cgLogValues["B_hLatch"] to (choose 1 if cgHBrakeAlong else 0) + 2*(choose 1 if cgHBrakeSide else 0).
+            set cgLogValues["B_tauVh"]  to round(tauVh, 2).
             set cgLogValues["B_aHf"]    to round(aHf, 3).
             set cgLogValues["B_hLatch"] to choose 1 if cgHBrakeL else 0.
             set cgLogValues["B_aHDemX"] to round(vdot(aH2, logAxisAlong), 3).
