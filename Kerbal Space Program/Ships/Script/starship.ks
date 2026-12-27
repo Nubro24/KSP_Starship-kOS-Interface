@@ -689,6 +689,24 @@ set maxstabengage to 0.  // Defines max closing of the stabilizers after landing
 set CPUSPEED to 1600.  // Defines cpu speed in lines per second.
 set FWDFlapDefault to 60/(Scale^0.24).
 set AFTFlapDefault to 64*(Scale^0.24).
+// dynamic flap trim in the reentry: the mean pitch input shows the moment of the CoM vs the CoP (kOS has no CoP); the flap defaults take it over
+// (+ pitch input = nose up = the ship tips forward -> fwd flaps out, aft flaps in by the same amount)
+// a pitch input u deflects the flaps by u·authority [deg] (authority = 4th setflaps() argument), so the mean input ū is worth ū·authority of default shift
+set FlapTrimPeriod to 10.   // [s]   averaging window, one trim step per window
+set FlapTrimK      to 0.5.  // [-]   share of the estimated shift ū·authority taken per window (the steering integrator unloads in the meantime); a negative value reverses the direction
+set FlapTrimStep   to 3.    // [deg] max trim step per window
+set FlapTrimMax    to 15.   // [deg] max total trim
+set FlapTrimDead   to 0.03. // [-]   mean pitch input below this: no step
+set FlapTrimQMin   to 1.    // [kPa] no samples below this dynamic pressure
+set FlapTrim       to 0.    // [deg] current trim (fwd + FlapTrim, aft - FlapTrim)
+set FlapTrimArmed  to false.
+set FlapTrimSum    to 0.
+set FlapTrimN      to 0.
+set FlapTrimT0     to 0.
+set FlapLastFwd    to FWDFlapDefault.   // last setflaps() arguments, so a trim step re-applies the current phase (offset, deploy, authority)
+set FlapLastAft    to AFTFlapDefault.
+set FlapLastDeploy to 1.
+set FlapLastAuth   to 30.
 when partsfound then {
     if FNBship {
         set FWDFlapDefault to 60/(Scale^0.24).
@@ -13006,6 +13024,7 @@ function BackGroundUpdate {
 
 function setflaps {
     parameter angleFwd, angleAft, deploy, authority.
+    set FlapLastFwd to angleFwd.  set FlapLastAft to angleAft.  set FlapLastDeploy to deploy.  set FlapLastAuth to authority.
     if not (ShipType = "Expendable") and not (ShipType = "Depot") and not (ShipType = "Block1CargoExp") and not (ShipType = "Block1Exp") and not(ShipType = "Block1PEZExp") and not AFTONLY {
         if FLflap:hasmodule("ModuleSEPControlSurface") {
             FLflap:getmodule("ModuleSEPControlSurface"):SetField("Deploy", deploy).
@@ -13039,6 +13058,29 @@ function setflaps {
 
 
 
+
+function FlapTrimUpdate {   // called every reentry guidance tick while above the flip
+    if not FlapTrimArmed or not rsActive return.
+    if ship:q*101.325 < FlapTrimQMin { set FlapTrimT0 to time:seconds. set FlapTrimSum to 0. set FlapTrimN to 0. return. }
+    if FlapTrimT0 <= 0 set FlapTrimT0 to time:seconds.
+    set FlapTrimSum to FlapTrimSum + rsU:x.
+    set FlapTrimN to FlapTrimN + 1.
+    if time:seconds < FlapTrimT0 + FlapTrimPeriod return.
+    local trimU is FlapTrimSum/max(1, FlapTrimN).                       // [-] mean pitch input over the window
+    set FlapTrimT0 to time:seconds.  set FlapTrimSum to 0.  set FlapTrimN to 0.
+    if abs(trimU) < FlapTrimDead return.
+    local trimEst is trimU*FlapLastAuth.                                 // [deg] flap deflection the steering holds on average
+    local trimStep is round(min(FlapTrimStep, max(-FlapTrimStep, FlapTrimK*trimEst))).               // [deg] whole degrees
+    set trimStep to min(FlapTrimMax - FlapTrim, max(-FlapTrimMax - FlapTrim, trimStep)).
+    set trimStep to min(90 - FlapLastFwd, max(-FlapLastFwd, trimStep)).                               // keep both deploy angles in 0..90
+    set trimStep to min(FlapLastAft, max(FlapLastAft - 90, trimStep)).
+    if trimStep = 0 return.
+    set FlapTrim to FlapTrim + trimStep.
+    set FWDFlapDefault to FWDFlapDefault + trimStep.
+    set AFTFlapDefault to AFTFlapDefault - trimStep.
+    setflaps(FlapLastFwd + trimStep, FlapLastAft - trimStep, FlapLastDeploy, FlapLastAuth).
+    reLogEv("Flap trim " + round(FlapTrim) + " deg (step " + trimStep + ", estimate " + round(trimEst, 1) + "): fwd " + round(FlapLastFwd, 1) + " / aft " + round(FlapLastAft, 1) + ", authority " + FlapLastAuth + ", mean pitch input " + round(trimU, 3) + " over " + FlapTrimPeriod + " s, q " + round(ship:q*101.325, 2) + " kPa, AoA " + round(vang(facing:forevector, velocity:surface), 1)).
+}
 
 
 function AutoDocking {
@@ -13903,8 +13945,8 @@ function ReEntryAndLand {
         if airspeed < 300 and currentAoA > 74 set Bellyflop to true.
         else set Bellyflop to false.
         when Bellyflop then {
-            set FWDFlapDefault to 60/(Scale^0.2).
-            set AFTFlapDefault to 60*(Scale^0.2).
+            set FWDFlapDefault to 60/(Scale^0.2) + FlapTrim.     // keep the dynamic trim
+            set AFTFlapDefault to 60*(Scale^0.2) - FlapTrim.
             setflaps(FWDFlapDefault, AFTFlapDefault, 1, 35).
         }
         if AFTONLY set AFTFlapDefault to 65.
@@ -14034,6 +14076,8 @@ function ReEntryAndLand {
                 else {
                     setflaps(FWDFlapDefault, AFTFlapDefault, 1, 32).
                 }
+                set FlapTrimArmed to true.
+                set FlapTrimT0 to 0.  set FlapTrimSum to 0.  set FlapTrimN to 0.
                 when airspeed < 1000*Scale then {
                     set PlotAoA to (currentAoA + PlotAoA + aoa)/3.
                 }
@@ -14209,6 +14253,7 @@ function ReEntrySteering {
             set reLLETime to time:seconds.
         }
         ReGuidUpdate().
+        if rAlt > FlipAltitude + 100 FlapTrimUpdate().
 
         if airspeed < 320 and currentAoA > 74 and time:seconds - ProgramStartTime > 2 set Bellyflop to true.
         if Bellyflop set minAoA to 70.
