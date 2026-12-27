@@ -1402,7 +1402,7 @@ function cgLogWatch {     // events: phase changes, latches, target moves, abort
     }
     if MiddleEnginesShutdown and not cgLogMidSeen { set cgLogMidSeen to true. cgLogEv("middle engines shut down: " + cgLogState()). }
     if cgBraking and not cgLogBrakeSeen { set cgLogBrakeSeen to true. cgLogEv("vertical brake latched: " + cgLogState() + ", tgo " + round(cgTgo, 2) + " s"). }
-    if (defined cgHBrakeL) { if cgHBrakeL and not cgLogHLatchSeen { set cgLogHLatchSeen to true. cgLogEv("horizontal brake latched: " + cgLogState() + ", tgo " + round(cgTgo, 2) + " s"). } }
+    if (defined cgBraking) { if cgBraking and not cgLogHLatchSeen { set cgLogHLatchSeen to true. cgLogEv("horizontal brake latched: " + cgLogState() + ", tgo " + round(cgTgo, 2) + " s"). } }
     if cgTerminal and not cgLogTermSeen { set cgLogTermSeen to true. cgLogEv("vertical hold (dz <= DzHold): " + cgLogState()). }
     if abs(landingzone:lat - cgLogLzLat) > 1e-7 or abs(landingzone:lng - cgLogLzLng) > 1e-7 {
         local logAxes is cgLogAxes().
@@ -4013,7 +4013,6 @@ function CatchGuidance {
             set cgLogValues["B_hLatch"] to (choose 1 if cgHBrakeAlong else 0) + 2*(choose 1 if cgHBrakeSide else 0).
             set cgLogValues["B_tauVh"]  to round(tauVh, 2).
             set cgLogValues["B_aHf"]    to round(aHf, 3).
-            set cgLogValues["B_hLatch"] to choose 1 if cgHBrakeL else 0.
             set cgLogValues["B_aHDemX"] to round(vdot(aH2, logAxisAlong), 3).
             set cgLogValues["B_aHDemY"] to round(vdot(aH2, logAxisSide), 3).
             set cgLogValues["B_hMax"]   to round(hMax, 3).
