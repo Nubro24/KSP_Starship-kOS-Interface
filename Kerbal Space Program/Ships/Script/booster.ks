@@ -3264,6 +3264,7 @@ function Boostback {
                                 when RadarAlt < 0.12*BoosterHeight then {
                                     when RadarAlt < 0.02*BoosterHeight then {
                                         sendMessage(Vessel(TargetOLM), ("MechazillaArms," + round(BoosterRot, 1) + ",10,24,false")).
+                                        wait 0.
                                         sendMessage(Vessel(TargetOLM), ("CloseArms")).
                                     }
                                 }
