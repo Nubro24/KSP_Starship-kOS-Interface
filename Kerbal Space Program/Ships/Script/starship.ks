@@ -1869,7 +1869,7 @@ set reKPerV     to 3.       // [-]    FINAL plans every reSpPeriodT below this x
 set reLMin      to 0.3.     // [m/s²] min lift to run (true lift now; the old 1.0 included the ~0.65 m/s² rotating-frame artifact)
 set reWarpMaxG  to 3.       // [-]    max physics-warp index while the path guidance runs (1 = 2x, 2 = 3x, 3 = 4x). -1 = no cap
 set reRAMinN    to 1.5.     // [m/s²] learn the axial/normal ratio only above this normal accel
-set reVEnd      to 340.
+set reVEnd      to 330.
 set reAltEnd    to 750.
 set reAccTau    to 1.0.     // [s]    aero accel filter
 set reVTerm     to 330.     // [m/s]  below: terminal (bellyflop) mode
