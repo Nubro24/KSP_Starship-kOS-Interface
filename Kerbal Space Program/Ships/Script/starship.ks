@@ -1804,8 +1804,8 @@ set reKEq       to 1.0.     // [-]    HOLD/FINAL: keep enough vertical lift for 
 set rePhiEqMin  to 15.      // [deg]  minimum lateral authority even when lift is short
 // --- geometry ---
 set reD1Gap     to 2000.    // [m]    P1 = P2 + this: the TURN ends on the final line here
-set reD2        to 8000.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
-set reBfRatio   to 0.5.     // [-]    ... and at least this x the predicted handover altitude 
+set reD2        to 8500.    // [m]    P2: handover to the bellyflop (V = reVTerm) at least this far before the target
+set reBfRatio   to 0.58.     // [-]    ... and at least this x the predicted handover altitude 
 set reHEndGuess to 17000.   // [m]    handover altitude used for P2 until the plan sim first reaches reVTerm
 set reHEndGuessR to 23000.  // [m]    ... same on RSS
 set reKHdg      to 0.8.    // [-]    share of the tower rotation flown aerodynamically (the bellyflop aligns the rest)
