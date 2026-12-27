@@ -1281,7 +1281,7 @@ set cgTauVz         to 1.2/Scale^0.3.
 set cgTauVhCalm     to 4. 
 set cgTauVhUrgent   to 1.6.
 set cgLastHorizontalCommand to 0.
-set cgDLin          to 1*Scale.
+set cgDLin          to 2*Scale.
 set cgDzHold        to 0.5*Scale.
 set cgDistTau       to 0.7.
 set cgDistGain      to 0.7.
@@ -1453,7 +1453,8 @@ function cgAxisPlan {      // 1-D horizontal plan toward 0 on one tower axis
         set axisCommand to -closingPositive/finalTau + (finalSpeed - closingSpeed)/tauTrack.
         set branchName to choose "FIN" if closingSpeed > 0 else "BACK".
     } else if brakeLatched {
-        set axisCommand to max(-needDecelAxis, cruiseCommandAxis).
+        if discAxis > 0 set axisCommand to max(-needDecelAxis, cruiseCommandAxis).
+        else set axisCommand to -needDecelAxis.
         set branchName to "BRK".
     }
     return list(axisCommand*towardSign, brakeLatched, branchName, cruiseSpeedAxis, needDecelAxis).
